@@ -3,6 +3,8 @@
 A Mac app that pretends to be the Drinkly bottle over Bluetooth LE, so the iOS and Android apps
 can be tested on a real phone without the bottle hardware.
 
+## Mac
+
 ```bash
 ./build.sh
 open "Drinkly Bottle.app"
@@ -12,6 +14,20 @@ macOS asks once whether the app may use Bluetooth. Then start the Drinkly app on
 Bluetooth and tap the bottle pill on Today (or Profile → Bottle → Connect). Set Profile → Server
 to `http://<the Mac's LAN IP>:8080` so the sips reach the backend. The iOS Simulator and Android
 emulators keep using the built-in demo bottle.
+
+## Windows and Linux
+
+`python/` has the same simulator in Python (bless for Bluetooth, Tkinter for the window). It needs
+Python 3.10 or newer and a Bluetooth adapter that can act as a Bluetooth LE peripheral.
+
+- **Windows 10/11:** install Python from python.org (includes Tkinter), then double-click
+  `python/start-windows.bat`.
+- **Linux:** needs BlueZ and Tkinter, e.g. `sudo apt install bluez python3-tk python3-venv`,
+  then run `python/start-linux.sh`. If Bluetooth is blocked, `rfkill unblock bluetooth` and
+  `sudo systemctl start bluetooth` help.
+
+The first start installs bless into `python/.venv`. It also runs on a Mac with a Python that
+includes Tkinter.
 
 ## What it can simulate
 
