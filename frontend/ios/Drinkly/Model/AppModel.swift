@@ -25,7 +25,12 @@ final class AppModel: ObservableObject {
     /// The first time the app was opened today, used to detect when the day started.
     @Published private(set) var firstActive: Date?
 
-    private let bottleConnection = SimulatedBottle()
+    #if targetEnvironment(simulator)
+    // The iOS Simulator has no Bluetooth
+    private let bottleConnection: BottleConnection = SimulatedBottle()
+    #else
+    private let bottleConnection: BottleConnection = BluetoothBottle()
+    #endif
     private var liveTask: Task<Void, Never>?
     private var clockTask: Task<Void, Never>?
     private var toastTask: Task<Void, Never>?
@@ -54,7 +59,11 @@ final class AppModel: ObservableObject {
 
         bottleConnection.onStateChange = { [weak self] state in self?.bottle = state }
         // Sips measured by the bottle go straight to the backend
-        bottleConnection.onSip = { [weak self] ml in self?.addDrink(milliliters: ml, fromBottle: true) }
+        bottleConnection.onSip = { [weak self] sip in
+            // Sips the bottle stored while out of range keep the time they were taken
+            let takenAt = sip.takenAt < .now - 60 ? sip.takenAt : nil
+            self?.addDrink(milliliters: sip.milliliters, at: takenAt, fromBottle: true)
+        }
         bottleConnection.connect()
 
         startLiveUpdates()
@@ -106,10 +115,10 @@ final class AppModel: ObservableObject {
         introRequest = UUID()
     }
 
-    func addDrink(milliliters: Int, fromBottle: Bool = false) {
+    func addDrink(milliliters: Int, at takenAt: Date? = nil, fromBottle: Bool = false) {
         Task {
             do {
-                let entry = try await api.add(username: settings.username, milliliters: milliliters)
+                let entry = try await api.add(username: settings.username, milliliters: milliliters, at: takenAt)
                 await load()
                 showAdded(AddedDrink(entry: entry, fromBottle: fromBottle))
             } catch {
@@ -152,8 +161,16 @@ final class AppModel: ObservableObject {
         }
     }
 
+    /// Only the simulated bottle can be told to report a sip; a real one is drunk from.
+    var canSimulateSips: Bool { bottleConnection is SimulatedBottle }
+    var canRingBottle: Bool { bottleConnection is BluetoothBottle }
+
     func simulateSip(milliliters: Int) {
-        bottleConnection.simulateSip(milliliters: milliliters)
+        (bottleConnection as? SimulatedBottle)?.simulateSip(milliliters: milliliters)
+    }
+
+    func ringBottle() {
+        (bottleConnection as? BluetoothBottle)?.ring()
     }
 
     func sendTestReminder() {

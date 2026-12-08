@@ -80,7 +80,7 @@ struct ProfileView: View {
                         Button(model.bottle.link == .disconnected ? "Connect" : "Disconnect") { model.toggleBottle() }
                             .prominentCapsuleButton(size: .regular)
                     }
-                    if model.bottle.link == .connected {
+                    if model.bottle.link == .connected && model.canSimulateSips {
                         Button {
                             model.simulateSip(milliliters: 250)
                         } label: {
@@ -88,7 +88,17 @@ struct ProfileView: View {
                         }
                         .secondaryCapsuleButton()
                     }
-                    Text("Demo mode: the bottle is simulated until its Bluetooth profile is available.")
+                    if model.bottle.link == .connected && model.canRingBottle {
+                        Button {
+                            model.ringBottle()
+                        } label: {
+                            Text("Find my bottle").frame(maxWidth: .infinity)
+                        }
+                        .secondaryCapsuleButton()
+                    }
+                    Text(model.canSimulateSips
+                         ? "Demo mode: the bottle is simulated because there's no Bluetooth here."
+                         : "Connects over Bluetooth to a Drinkly bottle nearby, or to the bottle simulator on a Mac.")
                         .font(.caption)
                         .foregroundStyle(Theme.muted)
                 }
@@ -119,7 +129,12 @@ struct ProfileView: View {
 
     private var bottleStatus: String {
         switch model.bottle.link {
-        case .connected: "Paired · battery \(model.bottle.batteryPercent ?? 0)%"
+        case .connected:
+            ([
+                "Paired",
+                "battery \(model.bottle.batteryPercent ?? 0)%" + (model.bottle.charging ? " (charging)" : ""),
+                model.bottle.fillMl.map { "\(Liters.text($0)) left" },
+            ] as [String?]).compactMap { $0 }.joined(separator: " · ")
         case .connecting: "Pairing…"
         case .disconnected: "Not connected"
         }

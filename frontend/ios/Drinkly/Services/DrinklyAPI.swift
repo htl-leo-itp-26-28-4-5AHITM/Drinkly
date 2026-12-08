@@ -19,6 +19,8 @@ struct DrinklyAPI {
         struct User: Encodable { let username: String }
         let user: User
         let drinkingAmount: Double
+        /// Milliseconds since 1970; left out to let the server use its own time.
+        let timestamp: Int64?
     }
 
     func entries(for username: String) async throws -> [DrinkEntry] {
@@ -28,11 +30,12 @@ struct DrinklyAPI {
 
     /// Saves a drink and returns it as stored, so it can be undone by its id.
     @discardableResult
-    func add(username: String, milliliters: Int) async throws -> DrinkEntry {
+    func add(username: String, milliliters: Int, at takenAt: Date? = nil) async throws -> DrinkEntry {
         var req = try request("POST", "/entries")
         req.setValue("application/json", forHTTPHeaderField: "Content-Type")
         req.httpBody = try JSONEncoder().encode(
-            NewRecord(user: .init(username: username), drinkingAmount: Double(milliliters) / 1000)
+            NewRecord(user: .init(username: username), drinkingAmount: Double(milliliters) / 1000,
+                      timestamp: takenAt.map { Int64($0.timeIntervalSince1970 * 1000) })
         )
         let data = try await send(req)
         return Self.entry(try JSONDecoder().decode(Record.self, from: data))

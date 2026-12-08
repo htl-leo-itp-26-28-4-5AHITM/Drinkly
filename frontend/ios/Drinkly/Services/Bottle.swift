@@ -8,20 +8,30 @@ struct BottleState {
     var name = "Drinkly Bottle"
     var link = BottleLink.disconnected
     var batteryPercent: Int?
+    var charging = false
+    /// What's left in the bottle and its size, when the bottle reports them.
+    var fillMl: Int?
+    var capacityMl: Int?
     var lastSync: Date?
+}
+
+/// One sip the bottle measured, possibly a while ago if it stored it while out of range.
+struct BottleSip {
+    var milliliters: Int
+    var takenAt: Date
 }
 
 /// The smart bottle, reached over Bluetooth. The app forwards every sip it reports
 /// to the backend, so the bottle itself only ever talks to the phone.
 ///
-/// `SimulatedBottle` stands in until the bottle's Bluetooth GATT profile is defined;
-/// a CoreBluetooth implementation only has to provide these members.
+/// `BluetoothBottle` talks to a real bottle (or the Mac bottle simulator) over Bluetooth LE;
+/// `SimulatedBottle` stands in where there is no Bluetooth, like the iOS Simulator.
 @MainActor
 protocol BottleConnection: AnyObject {
     var state: BottleState { get }
     var onStateChange: ((BottleState) -> Void)? { get set }
-    /// Called with the amount in ml the bottle measured.
-    var onSip: ((Int) -> Void)? { get set }
+    /// Called for every sip the bottle measured.
+    var onSip: ((BottleSip) -> Void)? { get set }
 
     func connect()
     func disconnect()
@@ -34,7 +44,7 @@ final class SimulatedBottle: BottleConnection {
         didSet { onStateChange?(state) }
     }
     var onStateChange: ((BottleState) -> Void)?
-    var onSip: ((Int) -> Void)?
+    var onSip: ((BottleSip) -> Void)?
 
     private var task: Task<Void, Never>?
 
@@ -64,6 +74,6 @@ final class SimulatedBottle: BottleConnection {
     func simulateSip(milliliters: Int) {
         guard state.link == .connected else { return }
         state.lastSync = .now
-        onSip?(milliliters)
+        onSip?(BottleSip(milliliters: milliliters, takenAt: .now))
     }
 }
