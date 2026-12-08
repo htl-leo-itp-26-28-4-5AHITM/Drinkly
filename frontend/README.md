@@ -32,9 +32,11 @@ Default backend address (can be changed in Profile → Server):
 ## Bottle
 
 The app receives the bottle's data over Bluetooth and forwards every sip to the backend.
-Until the bottle's Bluetooth (GATT) profile is defined, a simulated bottle is used
-(`SimulatedBottle`; Profile → Bottle → "Simulate a 250 ml sip"). A real implementation only needs to
-implement the `BottleConnection` interface/protocol.
+The Bluetooth (GATT) profile is described in [`../bottle-simulator`](../bottle-simulator/README.md).
+
+Both apps use `BluetoothBottle` on a real phone. Without bottle hardware, run the Mac bottle
+simulator in `../bottle-simulator`. The iOS Simulator and Android emulators can't reach a bottle
+and use `SimulatedBottle` instead (Profile → Bottle → "Simulate a 250 ml sip").
 
 ## Run
 
