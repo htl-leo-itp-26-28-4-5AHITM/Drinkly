@@ -1,0 +1,303 @@
+package at.drinkly.app.bottle
+
+import android.Manifest
+import android.annotation.SuppressLint
+import android.bluetooth.BluetoothDevice
+import android.bluetooth.BluetoothGatt
+import android.bluetooth.BluetoothGattCallback
+import android.bluetooth.BluetoothGattCharacteristic
+import android.bluetooth.BluetoothGattDescriptor
+import android.bluetooth.BluetoothManager
+import android.bluetooth.BluetoothProfile
+import android.bluetooth.BluetoothStatusCodes
+import android.bluetooth.le.ScanCallback
+import android.bluetooth.le.ScanFilter
+import android.bluetooth.le.ScanResult
+import android.bluetooth.le.ScanSettings
+import android.content.Context
+import android.content.pm.PackageManager
+import android.os.Build
+import android.os.Handler
+import android.os.Looper
+import android.os.ParcelUuid
+import androidx.core.content.ContextCompat
+import kotlinx.coroutines.flow.MutableSharedFlow
+import kotlinx.coroutines.flow.MutableStateFlow
+import kotlinx.coroutines.flow.SharedFlow
+import kotlinx.coroutines.flow.StateFlow
+import kotlinx.coroutines.flow.asSharedFlow
+import kotlinx.coroutines.flow.asStateFlow
+import kotlinx.coroutines.flow.update
+import java.time.Instant
+
+/**
+ * The bottle over Bluetooth LE, speaking [BottleProtocol]. Finds the nearest Drinkly bottle by its
+ * service, subscribes to sips, battery and fill level, and reconnects whenever the bottle goes out
+ * of range and comes back.
+ */
+@SuppressLint("MissingPermission") // every entry point checks hasPermission() first
+class BluetoothBottle(private val context: Context) : BottleConnection {
+
+    private val _state = MutableStateFlow(BottleState())
+    private val _sips = MutableSharedFlow<BottleSip>(extraBufferCapacity = 16)
+    private val adapter = context.getSystemService(BluetoothManager::class.java)?.adapter
+    private val main = Handler(Looper.getMainLooper())
+
+    private var gatt: BluetoothGatt? = null
+    private var command: BluetoothGattCharacteristic? = null
+    private var scanning = false
+    /** Whether the user wants the bottle connected; then lost connections are picked up again. */
+    private var wanted = false
+
+    /** Android runs one GATT request at a time, so subscriptions and reads wait in line. */
+    private val requests = ArrayDeque<(BluetoothGatt) -> Boolean>()
+    private var busy = false
+
+    override val state: StateFlow<BottleState> = _state.asStateFlow()
+    override val sips: SharedFlow<BottleSip> = _sips.asSharedFlow()
+
+    override fun connect() {
+        wanted = true
+        if (!hasPermission(context) || adapter?.isEnabled != true) {
+            // The app asks for the permission and calls connect() again
+            wanted = false
+            _state.update { it.copy(link = BottleLink.DISCONNECTED) }
+            return
+        }
+        _state.update { it.copy(link = BottleLink.CONNECTING) }
+        search()
+    }
+
+    override fun disconnect() {
+        wanted = false
+        stopScan()
+        gatt?.disconnect()
+        gatt?.close()
+        reset()
+        _state.update { it.copy(link = BottleLink.DISCONNECTED) }
+    }
+
+    /** Makes the bottle light up and beep. */
+    fun ring() {
+        val characteristic = command ?: return
+        enqueue { write(it, characteristic, byteArrayOf(BottleProtocol.RING)) }
+    }
+
+    private fun search() {
+        if (!wanted || gatt != null || scanning || !hasPermission(context)) return
+        val scanner = adapter?.bluetoothLeScanner ?: return
+        val filter = ScanFilter.Builder().setServiceUuid(ParcelUuid(BottleProtocol.SERVICE)).build()
+        val settings = ScanSettings.Builder().setScanMode(ScanSettings.SCAN_MODE_LOW_LATENCY).build()
+        scanner.startScan(listOf(filter), settings, scanCallback)
+        scanning = true
+    }
+
+    private fun stopScan() {
+        if (scanning && hasPermission(context)) adapter?.bluetoothLeScanner?.stopScan(scanCallback)
+        scanning = false
+    }
+
+    private fun attach(device: BluetoothDevice) {
+        stopScan()
+        gatt = device.connectGatt(context, false, gattCallback, BluetoothDevice.TRANSPORT_LE)
+    }
+
+    private fun reset() {
+        gatt = null
+        command = null
+        requests.clear()
+        busy = false
+    }
+
+    private fun lost(lostGatt: BluetoothGatt) {
+        lostGatt.close()
+        if (lostGatt != gatt) return
+        reset()
+        _state.update { it.copy(link = if (wanted) BottleLink.CONNECTING else BottleLink.DISCONNECTED) }
+        search()
+    }
+
+    private fun servicesFound(gatt: BluetoothGatt) {
+        val service = gatt.getService(BottleProtocol.SERVICE)
+        if (service == null) {
+            // The bottle took its service away (the simulator does this when it goes "out of range")
+            gatt.disconnect()
+            lost(gatt)
+            return
+        }
+        for (characteristic in service.characteristics) {
+            when (characteristic.uuid) {
+                BottleProtocol.SIP -> enqueue { subscribe(it, characteristic) }
+                BottleProtocol.BATTERY, BottleProtocol.FILL -> {
+                    enqueue { subscribe(it, characteristic) }
+                    enqueue { it.readCharacteristic(characteristic) }
+                }
+                BottleProtocol.COMMAND -> command = characteristic
+            }
+        }
+        _state.update {
+            it.copy(
+                name = gatt.device.name ?: BottleProtocol.LOCAL_NAME,
+                link = BottleLink.CONNECTED,
+                lastSync = Instant.now(),
+            )
+        }
+    }
+
+    private fun received(characteristic: BluetoothGattCharacteristic, value: ByteArray) {
+        when (characteristic.uuid) {
+            BottleProtocol.SIP -> BottleProtocol.sip(value)?.let { sip ->
+                _state.update { it.copy(lastSync = Instant.now()) }
+                _sips.tryEmit(BottleSip(sip.milliliters, Instant.now().minusSeconds(sip.secondsAgo)))
+            }
+            BottleProtocol.BATTERY -> BottleProtocol.battery(value)?.let { battery ->
+                _state.update { it.copy(batteryPercent = battery.percent, charging = battery.charging) }
+            }
+            BottleProtocol.FILL -> BottleProtocol.fill(value)?.let { fill ->
+                _state.update { it.copy(fillMl = fill.milliliters, capacityMl = fill.capacity) }
+            }
+        }
+    }
+
+    // One request at a time
+
+    private fun enqueue(request: (BluetoothGatt) -> Boolean) {
+        requests.addLast(request)
+        if (!busy) next()
+    }
+
+    /** Starts the next request; a request that couldn't start is skipped, as no callback will come. */
+    private fun next() {
+        val gatt = gatt
+        busy = false
+        while (gatt != null && requests.isNotEmpty()) {
+            if (requests.removeFirst()(gatt)) {
+                busy = true
+                return
+            }
+        }
+    }
+
+    @Suppress("DEPRECATION")
+    private fun subscribe(gatt: BluetoothGatt, characteristic: BluetoothGattCharacteristic): Boolean {
+        gatt.setCharacteristicNotification(characteristic, true)
+        val descriptor = characteristic.getDescriptor(BottleProtocol.CLIENT_CONFIG) ?: return false
+        val value = BluetoothGattDescriptor.ENABLE_NOTIFICATION_VALUE
+        return if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.TIRAMISU) {
+            gatt.writeDescriptor(descriptor, value) == BluetoothStatusCodes.SUCCESS
+        } else {
+            descriptor.value = value
+            gatt.writeDescriptor(descriptor)
+        }
+    }
+
+    @Suppress("DEPRECATION")
+    private fun write(gatt: BluetoothGatt, characteristic: BluetoothGattCharacteristic, value: ByteArray): Boolean {
+        val type = BluetoothGattCharacteristic.WRITE_TYPE_DEFAULT
+        return if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.TIRAMISU) {
+            gatt.writeCharacteristic(characteristic, value, type) == BluetoothStatusCodes.SUCCESS
+        } else {
+            characteristic.value = value
+            characteristic.writeType = type
+            gatt.writeCharacteristic(characteristic)
+        }
+    }
+
+    // Callbacks, handled on the main thread
+
+    private val scanCallback = object : ScanCallback() {
+        override fun onScanResult(callbackType: Int, result: ScanResult) {
+            main.post { if (gatt == null && wanted) attach(result.device) }
+        }
+
+        override fun onScanFailed(errorCode: Int) {
+            main.post {
+                scanning = false
+                main.postDelayed({ search() }, 3000)
+            }
+        }
+    }
+
+    private val gattCallback = object : BluetoothGattCallback() {
+        override fun onConnectionStateChange(gatt: BluetoothGatt, status: Int, newState: Int) {
+            main.post {
+                if (status == BluetoothGatt.GATT_SUCCESS && newState == BluetoothProfile.STATE_CONNECTED) {
+                    gatt.discoverServices()
+                } else if (newState != BluetoothProfile.STATE_CONNECTING) {
+                    lost(gatt)
+                }
+            }
+        }
+
+        override fun onServicesDiscovered(gatt: BluetoothGatt, status: Int) {
+            main.post { servicesFound(gatt) }
+        }
+
+        override fun onServiceChanged(gatt: BluetoothGatt) {
+            main.post {
+                requests.clear()
+                busy = false
+                gatt.discoverServices()
+            }
+        }
+
+        override fun onDescriptorWrite(gatt: BluetoothGatt, descriptor: BluetoothGattDescriptor, status: Int) {
+            main.post { next() }
+        }
+
+        override fun onCharacteristicWrite(gatt: BluetoothGatt, characteristic: BluetoothGattCharacteristic, status: Int) {
+            main.post { next() }
+        }
+
+        override fun onCharacteristicRead(
+            gatt: BluetoothGatt, characteristic: BluetoothGattCharacteristic, value: ByteArray, status: Int,
+        ) {
+            main.post {
+                if (status == BluetoothGatt.GATT_SUCCESS) received(characteristic, value)
+                next()
+            }
+        }
+
+        override fun onCharacteristicChanged(
+            gatt: BluetoothGatt, characteristic: BluetoothGattCharacteristic, value: ByteArray,
+        ) {
+            main.post { received(characteristic, value) }
+        }
+
+        // Before Android 13 the value only comes with the characteristic
+        @Deprecated("Replaced by the overload with the value on Android 13")
+        @Suppress("DEPRECATION")
+        override fun onCharacteristicRead(gatt: BluetoothGatt, characteristic: BluetoothGattCharacteristic, status: Int) {
+            if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.TIRAMISU) return
+            val value = characteristic.value ?: ByteArray(0)
+            onCharacteristicRead(gatt, characteristic, value, status)
+        }
+
+        @Deprecated("Replaced by the overload with the value on Android 13")
+        @Suppress("DEPRECATION")
+        override fun onCharacteristicChanged(gatt: BluetoothGatt, characteristic: BluetoothGattCharacteristic) {
+            if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.TIRAMISU) return
+            val value = characteristic.value ?: return
+            onCharacteristicChanged(gatt, characteristic, value)
+        }
+    }
+
+    companion object {
+        /** What the app has to ask for before it may scan and connect. */
+        val permissions: Array<String> =
+            if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.S) {
+                arrayOf(Manifest.permission.BLUETOOTH_SCAN, Manifest.permission.BLUETOOTH_CONNECT)
+            } else {
+                arrayOf(Manifest.permission.ACCESS_FINE_LOCATION)
+            }
+
+        fun hasPermission(context: Context): Boolean = permissions.all {
+            ContextCompat.checkSelfPermission(context, it) == PackageManager.PERMISSION_GRANTED
+        }
+
+        /** Whether this device can talk Bluetooth LE at all (emulators usually can't reach a bottle). */
+        fun isAvailable(context: Context): Boolean =
+            context.packageManager.hasSystemFeature(PackageManager.FEATURE_BLUETOOTH_LE) &&
+                context.getSystemService(BluetoothManager::class.java)?.adapter != null
+    }
+}

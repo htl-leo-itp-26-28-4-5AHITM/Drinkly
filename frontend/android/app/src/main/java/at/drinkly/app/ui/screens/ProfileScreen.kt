@@ -75,7 +75,10 @@ fun ProfileScreen(
     d: Dashboard,
     onUpdate: ((AppSettings) -> AppSettings) -> Unit,
     onToggleBottle: () -> Unit,
-    onSimulateSip: (Int) -> Unit,
+    /** Only for the simulated bottle. */
+    onSimulateSip: ((Int) -> Unit)?,
+    /** Only for a bottle over Bluetooth. */
+    onRingBottle: (() -> Unit)?,
 ) {
     val s = d.settings
 
@@ -162,7 +165,11 @@ fun ProfileScreen(
                     Text(d.bottle.name, fontWeight = FontWeight.SemiBold, color = DrinklyColors.Ink)
                     Text(
                         when (d.bottle.link) {
-                            BottleLink.CONNECTED -> "Paired · battery ${d.bottle.batteryPercent ?: 0}%"
+                            BottleLink.CONNECTED -> listOfNotNull(
+                                "Paired",
+                                "battery ${d.bottle.batteryPercent ?: 0}%" + if (d.bottle.charging) " (charging)" else "",
+                                d.bottle.fillMl?.let { "${liters(it)} left" },
+                            ).joinToString(" · ")
                             BottleLink.CONNECTING -> "Pairing…"
                             BottleLink.DISCONNECTED -> "Not connected"
                         },
@@ -173,15 +180,25 @@ fun ProfileScreen(
                     Text(if (d.bottle.link == BottleLink.DISCONNECTED) "Connect" else "Disconnect")
                 }
             }
-            if (d.bottle.link == BottleLink.CONNECTED) {
+            if (d.bottle.link == BottleLink.CONNECTED && onSimulateSip != null) {
                 Spacer(Modifier.height(10.dp))
                 OutlinedButton(onClick = { onSimulateSip(250) }, modifier = Modifier.fillMaxWidth()) {
                     Text("Simulate a ${liters(250)} sip")
                 }
             }
+            if (d.bottle.link == BottleLink.CONNECTED && onRingBottle != null) {
+                Spacer(Modifier.height(10.dp))
+                OutlinedButton(onClick = onRingBottle, modifier = Modifier.fillMaxWidth()) {
+                    Text("Find my bottle")
+                }
+            }
             Spacer(Modifier.height(6.dp))
             Text(
-                "Demo mode: the bottle is simulated until its Bluetooth profile is available.",
+                if (onSimulateSip != null) {
+                    "Demo mode: the bottle is simulated because there's no Bluetooth here."
+                } else {
+                    "Connects over Bluetooth to a Drinkly bottle nearby, or to the bottle simulator on a Mac."
+                },
                 fontSize = 12.sp, color = DrinklyColors.Muted,
             )
         }

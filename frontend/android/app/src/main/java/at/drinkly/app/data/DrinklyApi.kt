@@ -30,10 +30,12 @@ class DrinklyApi(private val baseUrl: () -> String) {
     }
 
     /** Saves a drink and returns it as stored, so it can be undone by its id. */
-    suspend fun add(username: String, milliliters: Int): DrinkEntry = withContext(Dispatchers.IO) {
+    /** Saves a drink; without [takenAt] the server uses its own time. */
+    suspend fun add(username: String, milliliters: Int, takenAt: Instant? = null): DrinkEntry = withContext(Dispatchers.IO) {
         val body = JSONObject()
             .put("user", JSONObject().put("username", username))
             .put("drinkingAmount", milliliters / 1000.0)
+        if (takenAt != null) body.put("timestamp", takenAt.toEpochMilli())
         entry(JSONObject(request("POST", "/entries", body.toString())))
     }
 

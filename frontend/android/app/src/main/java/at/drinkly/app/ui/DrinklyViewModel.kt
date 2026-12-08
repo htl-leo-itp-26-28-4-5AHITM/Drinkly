@@ -4,6 +4,8 @@ import android.app.Application
 import androidx.lifecycle.AndroidViewModel
 import androidx.lifecycle.viewModelScope
 import at.drinkly.app.data.liters
+import at.drinkly.app.bottle.BluetoothBottle
+import at.drinkly.app.bottle.BottleConnection
 import at.drinkly.app.bottle.BottleLink
 import at.drinkly.app.bottle.BottleState
 import at.drinkly.app.bottle.SimulatedBottle
@@ -79,7 +81,13 @@ class DrinklyViewModel(app: Application) : AndroidViewModel(app) {
 
     private val store = SettingsStore(app)
     private val api = DrinklyApi { store.current.backendUrl }
-    private val bottle = SimulatedBottle(viewModelScope)
+    // Emulators have no Bluetooth that reaches a bottle
+    private val bottle: BottleConnection =
+        if (BluetoothBottle.isAvailable(app)) BluetoothBottle(app) else SimulatedBottle(viewModelScope)
+
+    /** Only the simulated bottle can be told to report a sip; a real one is drunk from. */
+    val canSimulateSips: Boolean get() = bottle is SimulatedBottle
+    val canRingBottle: Boolean get() = bottle is BluetoothBottle
 
     private val entries = MutableStateFlow<List<DrinkEntry>>(emptyList())
     private val sync = MutableStateFlow(SyncState())
@@ -135,7 +143,11 @@ class DrinklyViewModel(app: Application) : AndroidViewModel(app) {
 
         // Sips measured by the bottle go straight to the backend
         viewModelScope.launch {
-            bottle.sips.collect { addDrink(it, fromBottle = true) }
+            bottle.sips.collect { sip ->
+                // Sips the bottle stored while out of range keep the time they were taken
+                val takenAt = sip.takenAt.takeIf { it.isBefore(Instant.now().minusSeconds(60)) }
+                addDrink(sip.milliliters, takenAt, fromBottle = true)
+            }
         }
     }
 
@@ -144,10 +156,10 @@ class DrinklyViewModel(app: Application) : AndroidViewModel(app) {
         viewModelScope.launch { load() }
     }
 
-    fun addDrink(milliliters: Int, fromBottle: Boolean = false) {
+    fun addDrink(milliliters: Int, takenAt: Instant? = null, fromBottle: Boolean = false) {
         viewModelScope.launch {
             try {
-                val entry = api.add(store.current.username, milliliters)
+                val entry = api.add(store.current.username, milliliters, takenAt)
                 load()
                 _added.tryEmit(AddedDrink(entry, fromBottle))
             } catch (e: CancellationException) {
@@ -197,7 +209,16 @@ class DrinklyViewModel(app: Application) : AndroidViewModel(app) {
         if (bottle.state.value.link == BottleLink.DISCONNECTED) bottle.connect() else bottle.disconnect()
     }
 
-    fun simulateSip(milliliters: Int) = bottle.simulateSip(milliliters)
+    /** Called once the Bluetooth permission was granted. */
+    fun connectBottle() = bottle.connect()
+
+    fun simulateSip(milliliters: Int) {
+        (bottle as? SimulatedBottle)?.simulateSip(milliliters)
+    }
+
+    fun ringBottle() {
+        (bottle as? BluetoothBottle)?.ring()
+    }
 
     fun sendTestReminder() {
         val d = dashboard.value

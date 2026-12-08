@@ -17,11 +17,11 @@ import java.time.Instant
 class SimulatedBottle(private val scope: CoroutineScope) : BottleConnection {
 
     private val _state = MutableStateFlow(BottleState())
-    private val _sips = MutableSharedFlow<Int>(extraBufferCapacity = 8)
+    private val _sips = MutableSharedFlow<BottleSip>(extraBufferCapacity = 8)
     private var job: Job? = null
 
     override val state: StateFlow<BottleState> = _state.asStateFlow()
-    override val sips: SharedFlow<Int> = _sips.asSharedFlow()
+    override val sips: SharedFlow<BottleSip> = _sips.asSharedFlow()
 
     override fun connect() {
         if (job?.isActive == true) return
@@ -46,6 +46,6 @@ class SimulatedBottle(private val scope: CoroutineScope) : BottleConnection {
     fun simulateSip(milliliters: Int) {
         if (_state.value.link != BottleLink.CONNECTED) return
         _state.update { it.copy(lastSync = Instant.now()) }
-        _sips.tryEmit(milliliters)
+        _sips.tryEmit(BottleSip(milliliters, Instant.now()))
     }
 }

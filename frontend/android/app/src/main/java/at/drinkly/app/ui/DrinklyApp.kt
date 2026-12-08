@@ -1,5 +1,7 @@
 package at.drinkly.app.ui
 
+import androidx.activity.compose.rememberLauncherForActivityResult
+import androidx.activity.result.contract.ActivityResultContracts
 import androidx.compose.animation.AnimatedVisibility
 import androidx.compose.animation.Crossfade
 import androidx.compose.animation.fadeIn
@@ -48,6 +50,7 @@ import androidx.compose.ui.draw.clip
 import androidx.compose.ui.draw.shadow
 import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.graphics.vector.ImageVector
+import androidx.compose.ui.platform.LocalContext
 import androidx.compose.ui.semantics.LiveRegionMode
 import androidx.compose.ui.semantics.Role
 import androidx.compose.ui.semantics.liveRegion
@@ -58,6 +61,8 @@ import androidx.compose.ui.unit.sp
 import androidx.lifecycle.Lifecycle
 import androidx.lifecycle.compose.LifecycleEventEffect
 import androidx.lifecycle.compose.collectAsStateWithLifecycle
+import at.drinkly.app.bottle.BluetoothBottle
+import at.drinkly.app.bottle.BottleLink
 import at.drinkly.app.data.liters
 import at.drinkly.app.ui.screens.ActivityScreen
 import at.drinkly.app.ui.screens.ProfileScreen
@@ -83,6 +88,24 @@ fun DrinklyApp(vm: DrinklyViewModel) {
     val snackbar = remember { SnackbarHostState() }
     var added by remember { mutableStateOf<AddedDrink?>(null) }
     var addedVisible by remember { mutableStateOf(false) }
+
+    // The bottle needs Bluetooth permission; ask on start and when it's tapped without it
+    val context = LocalContext.current
+    val bluetoothPermission = rememberLauncherForActivityResult(ActivityResultContracts.RequestMultiplePermissions()) { granted ->
+        if (granted.values.all { it }) vm.connectBottle()
+    }
+    LaunchedEffect(Unit) {
+        if (vm.canRingBottle && !BluetoothBottle.hasPermission(context)) {
+            bluetoothPermission.launch(BluetoothBottle.permissions)
+        }
+    }
+    val toggleBottle = {
+        if (vm.canRingBottle && dashboard.bottle.link == BottleLink.DISCONNECTED && !BluetoothBottle.hasPermission(context)) {
+            bluetoothPermission.launch(BluetoothBottle.permissions)
+        } else {
+            vm.toggleBottle()
+        }
+    }
 
     // Every time the app comes to the foreground, Today plays its count-up once (not on tab switches)
     var introPending by remember { mutableStateOf(true) }
@@ -110,7 +133,7 @@ fun DrinklyApp(vm: DrinklyViewModel) {
                     dashboard,
                     onAdd = vm::addDrink,
                     onRefresh = vm::refresh,
-                    onBottle = vm::toggleBottle,
+                    onBottle = toggleBottle,
                     playIntro = introPending,
                     onIntroPlayed = { introPending = false },
                 )
@@ -119,8 +142,9 @@ fun DrinklyApp(vm: DrinklyViewModel) {
                 Tab.PROFILE -> ProfileScreen(
                     dashboard,
                     onUpdate = vm::updateSettings,
-                    onToggleBottle = vm::toggleBottle,
-                    onSimulateSip = vm::simulateSip,
+                    onToggleBottle = toggleBottle,
+                    onSimulateSip = if (vm.canSimulateSips) vm::simulateSip else null,
+                    onRingBottle = if (vm.canRingBottle) vm::ringBottle else null,
                 )
             }
         }
