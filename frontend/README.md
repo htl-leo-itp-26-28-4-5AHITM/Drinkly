@@ -6,6 +6,10 @@ Native apps for the Drinkly bottle:
 - `ios/`: Swift + SwiftUI (min. iOS 17)
 - `index(2).html`: the web view
 
+Signed out, both apps show a card to sign up with email or continue with Google, Apple or Facebook,
+with "Already have an account?" leading to the login form. A new account is then asked
+"How should we call you?" before the tabs appear.
+
 Both apps have the same four tabs:
 
 | Tab | Content |
@@ -13,17 +17,19 @@ Both apps have the same four tabs:
 | Today | Today's intake, hydration status (shown by color), streak, bottle connection and battery |
 | Activity | 7/30-day chart, average, best day, goal days, longest streak, recent drinks |
 | Reminders | Reminder plans (off / every 3 h / 2 h / 1 h), active hours, "only when I'm behind" |
-| Profile | Name, daily goal (with a weight-based suggestion), bottle, backend address |
+| Profile | Edit Profile (name, email, password), daily goal (with a weight-based suggestion), bottle, appearance, developer settings (backend address), log out |
 
 The hydration status compares today's intake with the share of the goal that should be done by now,
 spread evenly over the active hours: blue = on track, amber = slightly behind, orange = behind, green = goal reached.
 
 ## Backend
 
-The apps use the Quarkus backend in `../backend` (`GET/POST /entries`, `GET /entries/{user}`,
-`DELETE /entries/{id}` and the `/events` stream for live updates). Start it with `./mvnw quarkus:dev`.
+The apps use the Quarkus backend in `../backend`: accounts (`/auth/...`, `/me`) and the signed-in
+user's drinks (`/drinks` and the `/drinks/events` stream for live updates), see
+[`../backend/README.md`](../backend/README.md). Start it with `./mvnw quarkus:dev`.
 
-Default backend address (can be changed in Profile → Server):
+Default backend address (can be changed with the gear on the sign-in screen, or in
+Profile → Developer Settings):
 
 - Android emulator: `http://10.0.2.2:8080`
 - iOS simulator: `http://localhost:8080`
