@@ -15,7 +15,6 @@ struct AuthView: View {
     @State private var password = ""
     /// The way of signing in that is currently working, to show a spinner and block the other buttons.
     @State private var busy: SignInMethod?
-    @State private var error: String?
     @State private var showServer = false
     @FocusState private var focus: Field?
 
@@ -56,7 +55,6 @@ struct AuthView: View {
         }
         .animation(.snappy, value: mode)
         .animation(.snappy, value: showEmailForm)
-        .animation(.default, value: error)
     }
 
     private var header: some View {
@@ -99,10 +97,6 @@ struct AuthView: View {
                 .disabled(busy != nil)
             }
 
-            if let error {
-                FormError(message: error)
-            }
-
             OrDivider()
 
             VStack(spacing: 10) {
@@ -114,7 +108,6 @@ struct AuthView: View {
 
             Button {
                 mode = mode == .register ? .login : .register
-                error = nil
                 password = ""
             } label: {
                 Group {
@@ -168,7 +161,6 @@ struct AuthView: View {
 
     private func submitEmail() {
         guard !email.isEmpty, !password.isEmpty, busy == nil else { return }
-        error = nil
         busy = .email
         focus = nil
         Task {
@@ -181,14 +173,13 @@ struct AuthView: View {
                     try await model.login(email: email, password: password)
                 }
             } catch {
-                self.error = error.localizedDescription
+                model.showFailure(error)
             }
         }
     }
 
     /// Signs in on the provider's page in a browser sheet; the backend sends it back to `drinkly://auth`.
     private func signIn(with provider: SignInMethod) {
-        error = nil
         busy = provider
         Task {
             defer { busy = nil }
@@ -202,7 +193,7 @@ struct AuthView: View {
             } catch let error as ASWebAuthenticationSessionError where error.code == .canceledLogin {
                 // closed by the user
             } catch {
-                self.error = error.localizedDescription
+                model.showFailure(error)
             }
         }
     }

@@ -36,6 +36,8 @@ object DrinklyColors {
     val Outline get() = pick(0xFFC3D3E2, 0xFF3A4B60)
     val NoData get() = pick(0xFFC9D2DC, 0xFF3A4654)
     val Red get() = pick(0xFFD64545, 0xFFF07272)
+    // Only for "it worked" confirmations
+    val Green get() = pick(0xFF2E9D5B, 0xFF5BC98A)
     // Cards, sheets and pills on top of the page
     val Card get() = pick(0xFFFFFFFF, 0xFF18222E)
     val Shadow get() = pick(0xFF2B4775, 0xFF000000)

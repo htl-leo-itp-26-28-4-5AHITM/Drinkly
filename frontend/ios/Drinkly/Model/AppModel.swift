@@ -20,6 +20,8 @@ final class AppModel: ObservableObject {
     @Published private(set) var bottle = BottleState()
     @Published private(set) var now = Date.now
     @Published var toast: String?
+    /// Success or failure of signing in and the like, shown at the top.
+    @Published private(set) var banner: Banner?
     /// A drink that was just saved, for the "Added 0.25 L · Undo" notice at the top.
     @Published private(set) var added: AddedDrink?
     /// Changes every time the app comes to the foreground; Today then counts its number up once.
@@ -40,6 +42,7 @@ final class AppModel: ObservableObject {
     private var liveTask: Task<Void, Never>?
     private var clockTask: Task<Void, Never>?
     private var toastTask: Task<Void, Never>?
+    private var bannerTask: Task<Void, Never>?
     private var addedTask: Task<Void, Never>?
 
     private static let settingsKey = "settings"
@@ -212,10 +215,12 @@ final class AppModel: ObservableObject {
 
     func register(email: String, password: String) async throws {
         signedIn(try await api.register(email: email, password: password))
+        showBanner(.success, "Account created. Welcome to Drinkly!")
     }
 
     func login(email: String, password: String) async throws {
         signedIn(try await api.login(email: email, password: password))
+        showBanner(.success, welcome)
     }
 
     /// Where the browser starts a sign-in with Google, Apple or Facebook.
@@ -234,6 +239,7 @@ final class AppModel: ObservableObject {
             throw DrinklyAPI.ServerError(message: "Signing in didn't work. Please try again.")
         }
         signedIn(try await api.exchange(code: code))
+        showBanner(.success, account?.name == nil ? "Signed in with \(account?.signInMethod.title ?? "")." : welcome)
     }
 
     func setName(_ name: String) async throws {
@@ -254,6 +260,37 @@ final class AppModel: ObservableObject {
         let api = api
         Task { try? await api.logout() }
         signedOut()
+        showBanner(.success, "You're logged out.")
+    }
+
+    func showBanner(_ kind: Banner.Kind, _ message: String) {
+        bannerTask?.cancel()
+        banner = Banner(kind: kind, message: message)
+        AccessibilityNotification.Announcement(message).post()
+        bannerTask = Task {
+            try? await Task.sleep(for: .seconds(kind == .success ? 3 : 4.5))
+            guard !Task.isCancelled else { return }
+            banner = nil
+        }
+    }
+
+    /// Says what went wrong in words people understand.
+    func showFailure(_ error: Error) {
+        let message = switch error {
+        case let error as DrinklyAPI.ServerError: error.message
+        case is URLError: "Can't reach the server. Check its address behind the gear icon."
+        default: error.localizedDescription
+        }
+        showBanner(.failure, message)
+    }
+
+    func dismissBanner() {
+        bannerTask?.cancel()
+        banner = nil
+    }
+
+    private var welcome: String {
+        account?.name.map { "Welcome back, \($0)!" } ?? "Welcome back!"
     }
 
     // MARK: Internals
@@ -275,7 +312,7 @@ final class AppModel: ObservableObject {
         entries = []
         isLive = false
         errorMessage = nil
-        if let message { show(message) }
+        if let message { showBanner(.failure, message) }
     }
 
     private func refreshAccount() async {

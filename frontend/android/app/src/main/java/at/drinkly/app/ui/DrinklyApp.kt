@@ -31,6 +31,8 @@ import androidx.compose.foundation.selection.selectableGroup
 import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.material.icons.Icons
 import androidx.compose.material.icons.rounded.BarChart
+import androidx.compose.material.icons.rounded.CheckCircle
+import androidx.compose.material.icons.rounded.Error
 import androidx.compose.material.icons.rounded.NotificationsActive
 import androidx.compose.material.icons.rounded.Person
 import androidx.compose.material.icons.rounded.WaterDrop
@@ -44,7 +46,6 @@ import androidx.compose.runtime.LaunchedEffect
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.remember
-import androidx.compose.runtime.rememberCoroutineScope
 import androidx.compose.runtime.saveable.rememberSaveable
 import androidx.compose.runtime.setValue
 import androidx.compose.ui.Alignment
@@ -53,7 +54,9 @@ import androidx.compose.ui.draw.clip
 import androidx.compose.ui.draw.shadow
 import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.graphics.vector.ImageVector
+import androidx.compose.ui.hapticfeedback.HapticFeedbackType
 import androidx.compose.ui.platform.LocalContext
+import androidx.compose.ui.platform.LocalHapticFeedback
 import androidx.compose.ui.semantics.LiveRegionMode
 import androidx.compose.ui.semantics.Role
 import androidx.compose.ui.semantics.liveRegion
@@ -77,7 +80,6 @@ import at.drinkly.app.ui.screens.RemindersScreen
 import at.drinkly.app.ui.screens.TodayScreen
 import at.drinkly.app.ui.components.pressScale
 import at.drinkly.app.ui.theme.DrinklyColors
-import kotlinx.coroutines.CoroutineScope
 import kotlinx.coroutines.delay
 import kotlinx.coroutines.flow.collectLatest
 import kotlinx.coroutines.launch
@@ -94,7 +96,6 @@ fun DrinklyApp(vm: DrinklyViewModel) {
     val dashboard by vm.dashboard.collectAsStateWithLifecycle()
     var tab by rememberSaveable { mutableStateOf(Tab.TODAY) }
     val snackbar = remember { SnackbarHostState() }
-    val scope = rememberCoroutineScope()
     var added by remember { mutableStateOf<AddedDrink?>(null) }
     var addedVisible by remember { mutableStateOf(false) }
 
@@ -142,12 +143,16 @@ fun DrinklyApp(vm: DrinklyViewModel) {
         else -> Stage.READY
     }
     val openSso = { provider: SignInMethod ->
-        vm.clearSsoError()
         try {
             CustomTabsIntent.Builder().setShowTitle(true).build().launchUrl(context, Uri.parse(vm.ssoStartUrl(provider)))
         } catch (_: ActivityNotFoundException) {
-            launchSnack(snackbar, scope, "There's no browser to sign in with.")
+            vm.showBanner(false, "There's no browser to sign in with.")
         }
+    }
+    val banner by vm.banner.collectAsStateWithLifecycle()
+    val haptics = LocalHapticFeedback.current
+    LaunchedEffect(banner?.id) {
+        banner?.let { haptics.performHapticFeedback(if (it.success) HapticFeedbackType.Confirm else HapticFeedbackType.Reject) }
     }
 
     Box(Modifier.fillMaxSize().background(DrinklyColors.Sky)) {
@@ -155,13 +160,12 @@ fun DrinklyApp(vm: DrinklyViewModel) {
             when (current) {
                 Stage.SIGNED_OUT -> {
                     val ssoBusy by vm.ssoBusy.collectAsStateWithLifecycle()
-                    val ssoError by vm.ssoError.collectAsStateWithLifecycle()
                     AuthScreen(
                         backendUrl = dashboard.settings.backendUrl,
                         ssoBusy = ssoBusy,
-                        ssoError = ssoError,
                         onRegister = vm::register,
                         onLogin = vm::login,
+                        onFailure = vm::showFailure,
                         onSso = openSso,
                         onBackendUrl = { url -> vm.updateSettings { it.copy(backendUrl = url) } },
                     )
@@ -181,13 +185,45 @@ fun DrinklyApp(vm: DrinklyViewModel) {
             snackbar,
             Modifier.align(Alignment.BottomCenter).navigationBarsPadding().padding(bottom = if (stage == Stage.READY) 92.dp else 24.dp),
         ) { data -> Toast(data.visuals.message) }
+        // Keeps the last banner while it slides out
+        var shownBanner by remember { mutableStateOf<Banner?>(null) }
+        LaunchedEffect(banner) { banner?.let { shownBanner = it } }
+        AnimatedVisibility(
+            banner != null,
+            Modifier.align(Alignment.TopCenter).statusBarsPadding().padding(horizontal = 20.dp, vertical = 8.dp),
+            enter = slideInVertically { -it * 2 } + fadeIn(),
+            exit = slideOutVertically { -it * 2 } + fadeOut(),
+        ) {
+            (banner ?: shownBanner)?.let { BannerPill(it, onClick = vm::dismissBanner) }
+        }
     }
 }
 
 private enum class Stage { SIGNED_OUT, NAMING, READY }
 
-private fun launchSnack(snackbar: SnackbarHostState, scope: CoroutineScope, message: String) {
-    scope.launch { snackbar.showSnackbar(message) }
+/** The success or failure message at the top; tap to close it early. */
+@Composable
+private fun BannerPill(banner: Banner, onClick: () -> Unit) {
+    val shape = RoundedCornerShape(22.dp)
+    Row(
+        Modifier
+            .shadow(12.dp, shape, ambientColor = DrinklyColors.Shadow, spotColor = DrinklyColors.Shadow.copy(alpha = 0.25f))
+            .clip(shape)
+            .background(DrinklyColors.Card)
+            .clickable(onClickLabel = "Close the message", onClick = onClick)
+            .semantics { liveRegion = if (banner.success) LiveRegionMode.Polite else LiveRegionMode.Assertive }
+            .padding(horizontal = 16.dp, vertical = 12.dp),
+        verticalAlignment = Alignment.CenterVertically,
+    ) {
+        Icon(
+            if (banner.success) Icons.Rounded.CheckCircle else Icons.Rounded.Error,
+            contentDescription = null,
+            tint = if (banner.success) DrinklyColors.Green else DrinklyColors.Red,
+            modifier = Modifier.size(22.dp),
+        )
+        Spacer(Modifier.width(10.dp))
+        Text(banner.message, fontSize = 15.sp, fontWeight = FontWeight.SemiBold, color = DrinklyColors.Ink)
+    }
 }
 
 @Composable

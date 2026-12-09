@@ -26,6 +26,7 @@ import at.drinkly.app.data.SignInMethod
 import at.drinkly.app.reminders.ReminderScheduler
 import at.drinkly.app.reminders.ReminderWorker
 import kotlinx.coroutines.CancellationException
+import kotlinx.coroutines.Job
 import kotlinx.coroutines.delay
 import kotlinx.coroutines.flow.MutableSharedFlow
 import kotlinx.coroutines.flow.MutableStateFlow
@@ -78,6 +79,9 @@ data class Dashboard(
     /** The goal that applied on [day] (the current one for today). */
     fun goalOn(day: LocalDate): Int = Hydration.goalOn(day, goalHistory, settings.goalMl)
 }
+
+/** A short message at the top that confirms something worked or says what went wrong, e.g. after logging in. */
+data class Banner(val success: Boolean, val message: String, val id: Long = System.nanoTime())
 
 /** A drink that was just saved, by hand or measured by the bottle. */
 data class AddedDrink(val entry: DrinkEntry, val fromBottle: Boolean)
@@ -204,44 +208,76 @@ class DrinklyViewModel(app: Application) : AndroidViewModel(app) {
         }
     }
 
+    private val _banner = MutableStateFlow<Banner?>(null)
+    /** Success or failure of signing in and the like, shown at the top. */
+    val banner: StateFlow<Banner?> = _banner.asStateFlow()
+    private var bannerJob: Job? = null
+
+    fun showBanner(success: Boolean, message: String) {
+        bannerJob?.cancel()
+        val banner = Banner(success, message)
+        _banner.value = banner
+        bannerJob = viewModelScope.launch {
+            delay(if (success) 3000 else 4500)
+            _banner.compareAndSet(banner, null)
+        }
+    }
+
+    /** Says what went wrong in words people understand. */
+    fun showFailure(error: Throwable) {
+        showBanner(
+            false,
+            if (error is DrinklyApi.ApiException) error.message.orEmpty()
+            else "Can't reach the server. Check its address behind the gear icon.",
+        )
+    }
+
+    fun dismissBanner() {
+        bannerJob?.cancel()
+        _banner.value = null
+    }
+
+    private fun welcome(account: Account) = account.name?.let { "Welcome back, $it!" } ?: "Welcome back!"
+
     // Account. These throw, with a message to show, when the backend says no.
 
-    suspend fun register(email: String, password: String) = signedIn(api.register(email, password))
+    suspend fun register(email: String, password: String) {
+        signedIn(api.register(email, password))
+        showBanner(true, "Account created. Welcome to Drinkly!")
+    }
 
-    suspend fun login(email: String, password: String) = signedIn(api.login(email, password))
+    suspend fun login(email: String, password: String) {
+        val response = api.login(email, password)
+        signedIn(response)
+        showBanner(true, welcome(response.account))
+    }
 
     /** Where the browser starts a sign-in with Google, Apple or Facebook. */
     fun ssoStartUrl(provider: SignInMethod): String = api.ssoStartUrl(provider)
-
-    private val _ssoError = MutableStateFlow<String?>(null)
-    /** Why the last sign-in in the browser didn't work. */
-    val ssoError: StateFlow<String?> = _ssoError.asStateFlow()
 
     private val _ssoBusy = MutableStateFlow(false)
     /** True while the code from the browser is traded for a session. */
     val ssoBusy: StateFlow<Boolean> = _ssoBusy.asStateFlow()
 
-    fun clearSsoError() {
-        _ssoError.value = null
-    }
-
     /** Finishes a sign-in in the browser; [uri] is `drinkly://auth?code=…` or `?error=…`. */
     fun finishSso(uri: Uri) {
         val error = uri.getQueryParameter("error")
         val code = uri.getQueryParameter("code")
-        _ssoError.value = null
         when {
             error == "cancelled" -> Unit
-            error != null -> _ssoError.value = error
-            code == null -> _ssoError.value = "Signing in didn't work. Please try again."
+            error != null -> showBanner(false, error)
+            code == null -> showBanner(false, "Signing in didn't work. Please try again.")
             else -> viewModelScope.launch {
                 _ssoBusy.value = true
                 try {
-                    signedIn(api.exchange(code))
+                    val response = api.exchange(code)
+                    signedIn(response)
+                    val account = response.account
+                    showBanner(true, if (account.name == null) "Signed in with ${account.signInMethod.title}." else welcome(account))
                 } catch (e: CancellationException) {
                     throw e
                 } catch (e: Exception) {
-                    _ssoError.value = e.message ?: "Signing in didn't work. Please try again."
+                    showFailure(e)
                 } finally {
                     _ssoBusy.value = false
                 }
@@ -268,6 +304,7 @@ class DrinklyViewModel(app: Application) : AndroidViewModel(app) {
             runCatching { DrinklyApi({ store.current.backendUrl }, { token }).logout() }
         }
         signedOut()
+        showBanner(true, "You're logged out.")
     }
 
     private fun signedIn(response: DrinklyApi.AuthResponse) {
@@ -280,7 +317,7 @@ class DrinklyViewModel(app: Application) : AndroidViewModel(app) {
         session.clear()
         _suggestedName.value = null
         entries.value = emptyList()
-        if (message != null) _messages.tryEmit(message)
+        if (message != null) showBanner(false, message)
     }
 
     private suspend fun refreshAccount() {

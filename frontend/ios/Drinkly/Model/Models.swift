@@ -120,6 +120,15 @@ struct AppSettings: Codable, Equatable {
     }
 }
 
+/// A short message at the top that confirms something worked or says what went wrong, e.g. after logging in.
+struct Banner: Equatable, Identifiable {
+    enum Kind { case success, failure }
+
+    let id = UUID()
+    let kind: Kind
+    let message: String
+}
+
 /// A drink that was just saved, by hand or measured by the bottle.
 struct AddedDrink: Equatable {
     let entry: DrinkEntry

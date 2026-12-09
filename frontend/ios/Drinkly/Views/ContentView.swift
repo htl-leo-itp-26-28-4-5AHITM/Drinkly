@@ -42,6 +42,19 @@ struct ContentView: View {
             }
         }
         .animation(.smooth(duration: 0.4), value: stage)
+        .overlay(alignment: .top) {
+            if let banner = model.banner {
+                BannerView(banner: banner) { model.dismissBanner() }
+                    .padding(.horizontal, 20)
+                    .padding(.top, 8)
+                    .transition(.move(edge: .top).combined(with: .opacity))
+                    .id(banner.id)
+            }
+        }
+        .animation(.spring(duration: 0.4, bounce: 0.25), value: model.banner)
+        .sensoryFeedback(trigger: model.banner) { _, new in
+            new.map { $0.kind == .success ? SensoryFeedback.success : SensoryFeedback.error }
+        }
         .overlay(alignment: .bottom) {
             if let toast = model.toast {
                 Label {
@@ -122,5 +135,32 @@ private struct AddedNotice: View {
         .glassSurface(in: Capsule(), shadowRadius: 8)
         .accessibilityElement(children: .combine)
         .accessibilityAction(named: "Undo", onUndo)
+    }
+}
+
+/// The success or failure message at the top; tap to close it early.
+private struct BannerView: View {
+    let banner: Banner
+    let onTap: () -> Void
+
+    var body: some View {
+        let success = banner.kind == .success
+        Button(action: onTap) {
+            HStack(spacing: 10) {
+                Image(systemName: success ? "checkmark.circle.fill" : "exclamationmark.circle.fill")
+                    .font(.title3)
+                    .foregroundStyle(success ? Theme.green : Theme.red)
+                Text(banner.message)
+                    .font(.subheadline.weight(.semibold))
+                    .foregroundStyle(Theme.ink)
+                    .multilineTextAlignment(.leading)
+                    .fixedSize(horizontal: false, vertical: true)
+            }
+            .padding(.horizontal, 16)
+            .padding(.vertical, 12)
+            .glassSurface(in: RoundedRectangle(cornerRadius: 22))
+        }
+        .buttonStyle(.plain)
+        .accessibilityHint("Closes the message")
     }
 }

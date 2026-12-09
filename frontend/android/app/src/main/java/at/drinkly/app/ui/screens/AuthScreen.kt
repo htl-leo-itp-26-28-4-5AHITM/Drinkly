@@ -72,11 +72,9 @@ import androidx.compose.ui.text.withStyle
 import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
 import at.drinkly.app.R
-import at.drinkly.app.data.DrinklyApi
 import at.drinkly.app.data.HydrationStatus
 import at.drinkly.app.data.SignInMethod
 import at.drinkly.app.ui.components.CommitTextField
-import at.drinkly.app.ui.components.FormError
 import at.drinkly.app.ui.components.HydrationScene
 import at.drinkly.app.ui.components.InputField
 import at.drinkly.app.ui.components.OrDivider
@@ -96,9 +94,9 @@ import kotlinx.coroutines.launch
 fun AuthScreen(
     backendUrl: String,
     ssoBusy: Boolean,
-    ssoError: String?,
     onRegister: suspend (email: String, password: String) -> Unit,
     onLogin: suspend (email: String, password: String) -> Unit,
+    onFailure: (Throwable) -> Unit,
     onSso: (SignInMethod) -> Unit,
     onBackendUrl: (String) -> Unit,
 ) {
@@ -107,7 +105,6 @@ fun AuthScreen(
     var email by rememberSaveable { mutableStateOf("") }
     var password by remember { mutableStateOf("") }
     var busy by remember { mutableStateOf(false) }
-    var error by remember { mutableStateOf<String?>(null) }
     var showServer by remember { mutableStateOf(false) }
     val scope = rememberCoroutineScope()
     val focus = LocalFocusManager.current
@@ -115,17 +112,14 @@ fun AuthScreen(
     fun submit() {
         if (email.isBlank() || password.isEmpty() || busy) return
         busy = true
-        error = null
         focus.clearFocus()
         scope.launch {
             try {
                 if (login) onLogin(email.trim(), password) else onRegister(email.trim(), password)
             } catch (e: CancellationException) {
                 throw e
-            } catch (e: DrinklyApi.ApiException) {
-                error = e.message
             } catch (e: Exception) {
-                error = "Can't reach the server at $backendUrl."
+                onFailure(e)
             } finally {
                 busy = false
             }
@@ -187,16 +181,11 @@ fun AuthScreen(
                         }
                     }
 
-                    (error ?: ssoError)?.let { FormError(it) }
-
                     OrDivider()
 
                     Column(verticalArrangement = Arrangement.spacedBy(10.dp)) {
                         listOf(SignInMethod.GOOGLE, SignInMethod.APPLE, SignInMethod.FACEBOOK).forEach { provider ->
-                            ProviderButton(provider, enabled = !busy && !ssoBusy, onClick = {
-                                error = null
-                                onSso(provider)
-                            })
+                            ProviderButton(provider, enabled = !busy && !ssoBusy, onClick = { onSso(provider) })
                         }
                     }
                     AnimatedVisibility(ssoBusy) {
@@ -217,7 +206,6 @@ fun AuthScreen(
                             .clip(RoundedCornerShape(12.dp))
                             .clickable(role = Role.Button) {
                                 login = !login
-                                error = null
                                 password = ""
                             }
                             .padding(vertical = 8.dp),
