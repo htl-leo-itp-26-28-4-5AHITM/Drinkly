@@ -1,12 +1,13 @@
 import SwiftUI
 
 enum Tab: CaseIterable {
-    case today, activity, reminders, profile
+    case today, activity, bottle, reminders, profile
 
     var title: String {
         switch self {
         case .today: "Today"
         case .activity: "Activity"
+        case .bottle: "Bottle"
         case .reminders: "Reminders"
         case .profile: "Profile"
         }
@@ -16,6 +17,7 @@ enum Tab: CaseIterable {
         switch self {
         case .today: "drop.fill"
         case .activity: "chart.bar.fill"
+        case .bottle: "waterbottle.fill"
         case .reminders: "bell.badge.fill"
         case .profile: "person.fill"
         }
@@ -75,11 +77,10 @@ struct ContentView: View {
 
 private struct MainTabs: View {
     @EnvironmentObject private var model: AppModel
-    @State private var tab = Tab.today
 
     var body: some View {
         // The system tab bar: Liquid Glass on iOS 26
-        TabView(selection: $tab) {
+        TabView(selection: $model.tab) {
             ForEach(Tab.allCases, id: \.self) { tab in
                 page(tab)
                     .frame(maxWidth: .infinity, maxHeight: .infinity)
@@ -103,6 +104,7 @@ private struct MainTabs: View {
         switch tab {
         case .today: TodayView()
         case .activity: ActivityView()
+        case .bottle: BottleView()
         case .reminders: RemindersView()
         case .profile: ProfileView()
         }

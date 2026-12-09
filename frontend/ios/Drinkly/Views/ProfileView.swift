@@ -69,36 +69,6 @@ struct ProfileView: View {
                     GoalHistoryChart(history: model.goalHistory, current: settings.goalMl, today: model.now)
                 }
 
-                Card(title: "Bottle") {
-                    HStack(spacing: 14) {
-                        BottleIllustration(dimmed: model.bottle.link != .connected)
-                            .frame(width: 28, height: 70)
-                        VStack(alignment: .leading, spacing: 2) {
-                            Text(model.bottle.name).fontWeight(.semibold).foregroundStyle(Theme.ink)
-                            Text(bottleStatus).font(.footnote).foregroundStyle(Theme.muted)
-                        }
-                        Spacer()
-                        Button(model.bottle.link == .disconnected ? "Connect" : "Disconnect") { model.toggleBottle() }
-                            .prominentCapsuleButton(size: .regular)
-                    }
-                    if model.bottle.link == .connected && model.canSimulateSips {
-                        Button {
-                            model.simulateSip(milliliters: 250)
-                        } label: {
-                            Text("Simulate a \(Liters.text(250)) sip").frame(maxWidth: .infinity)
-                        }
-                        .secondaryCapsuleButton()
-                    }
-                    if model.bottle.link == .connected && model.canRingBottle {
-                        Button {
-                            model.ringBottle()
-                        } label: {
-                            Text("Find my bottle").frame(maxWidth: .infinity)
-                        }
-                        .secondaryCapsuleButton()
-                    }
-                }
-
                 Card(title: "Appearance") {
                     Picker("Appearance", selection: $model.settings.appearance) {
                         ForEach(Appearance.allCases) { Text($0.title).tag($0) }
@@ -127,19 +97,6 @@ struct ProfileView: View {
         .scrollDismissesKeyboard(.interactively)
         .sheet(isPresented: $showEditProfile) {
             EditProfileView()
-        }
-    }
-
-    private var bottleStatus: String {
-        switch model.bottle.link {
-        case .connected:
-            ([
-                "Paired",
-                "battery \(model.bottle.batteryPercent ?? 0)%" + (model.bottle.charging ? " (charging)" : ""),
-                model.bottle.fillMl.map { "\(Liters.text($0)) left" },
-            ] as [String?]).compactMap { $0 }.joined(separator: " · ")
-        case .connecting: "Pairing…"
-        case .disconnected: "Not connected"
         }
     }
 

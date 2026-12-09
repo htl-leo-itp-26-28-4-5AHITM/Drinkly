@@ -6,6 +6,8 @@ enum BottleLink {
 
 struct BottleState {
     var name = "Drinkly Bottle"
+    /// Which bottle is connected (or being connected), see `NearbyBottle.id`.
+    var id: String?
     var link = BottleLink.disconnected
     var batteryPercent: Int?
     var charging = false
@@ -13,6 +15,49 @@ struct BottleState {
     var fillMl: Int?
     var capacityMl: Int?
     var lastSync: Date?
+    /// Drinkly bottles in range, strongest signal first.
+    var nearby: [NearbyBottle] = []
+    /// Several bottles are in range and none was chosen yet, so the app can't tell which one is yours.
+    var needsChoice = false
+}
+
+/// A Drinkly bottle seen while scanning. Bottles advertise "Drinkly Bottle" plus a short id of their own.
+struct NearbyBottle: Identifiable, Equatable {
+    /// The phone's id for the bottle (stays the same on this phone).
+    let id: String
+    var name: String
+    /// Signal strength in dBm; closer to 0 is closer.
+    var rssi: Int
+    var lastSeen: Date
+
+    var signal: String {
+        switch rssi {
+        case -60...: "Right here"
+        case -75...: "Nearby"
+        default: "Further away"
+        }
+    }
+}
+
+/// The bottle the user picked. The app only connects to it, so a friend's bottle next to it is left alone.
+struct ChosenBottle: Codable, Equatable {
+    let id: String
+    let name: String
+
+    private static let key = "chosenBottle"
+
+    static func load() -> ChosenBottle? {
+        UserDefaults.standard.data(forKey: key).flatMap { try? JSONDecoder().decode(ChosenBottle.self, from: $0) }
+    }
+
+    func save() {
+        UserDefaults.standard.set(try? JSONEncoder().encode(self), forKey: Self.key)
+    }
+
+    /// The id may differ after the bottle restarted; a name with the bottle's own id still identifies it.
+    func matches(id: String, name: String) -> Bool {
+        id == self.id || (name == self.name && name != BottleProtocol.localName)
+    }
 }
 
 /// Warns once when the bottle's battery drops to 15 % and once more at 3 %.
@@ -50,11 +95,17 @@ protocol BottleConnection: AnyObject {
     /// Called for every sip the bottle measured.
     var onSip: ((BottleSip) -> Void)? { get set }
 
+    /// While true, keeps looking for bottles even when one is connected, to list the others (the Bottle tab).
+    var discovering: Bool { get set }
+
     func connect()
     func disconnect()
+    /// Connects to `bottle` from `state.nearby` and remembers it as yours.
+    func choose(_ bottle: NearbyBottle)
 }
 
-/// Demo bottle: pairs after a short delay, slowly drains its battery and sends sips on request.
+/// Demo bottles: two of them are "in range", so choosing one can be tried out. The chosen one pairs after a
+/// short delay, slowly drains its battery and sends sips on request.
 @MainActor
 final class SimulatedBottle: BottleConnection {
     private(set) var state = BottleState() {
@@ -62,8 +113,14 @@ final class SimulatedBottle: BottleConnection {
     }
     var onStateChange: ((BottleState) -> Void)?
     var onSip: ((BottleSip) -> Void)?
+    var discovering = false
 
     private var task: Task<Void, Never>?
+    private var chosen = ChosenBottle.load()
+    private static let demoBottles = [
+        NearbyBottle(id: "demo-1A2B", name: "Drinkly Bottle 1A2B", rssi: -52, lastSeen: .now),
+        NearbyBottle(id: "demo-7C3D", name: "Drinkly Bottle 7C3D", rssi: -79, lastSeen: .now),
+    ]
 
     func connect() {
         guard task == nil else { return }
@@ -71,6 +128,15 @@ final class SimulatedBottle: BottleConnection {
             self?.state.link = .connecting
             try? await Task.sleep(for: .seconds(1.2))
             guard let self, !Task.isCancelled else { return }
+            state.nearby = Self.demoBottles
+            guard let chosen, let bottle = Self.demoBottles.first(where: { chosen.matches(id: $0.id, name: $0.name) }) else {
+                state.needsChoice = true
+                task = nil
+                return
+            }
+            state.needsChoice = false
+            state.id = bottle.id
+            state.name = bottle.name
             state.link = .connected
             state.batteryPercent = state.batteryPercent ?? 85
             state.lastSync = .now
@@ -86,6 +152,15 @@ final class SimulatedBottle: BottleConnection {
         task?.cancel()
         task = nil
         state.link = .disconnected
+    }
+
+    func choose(_ bottle: NearbyBottle) {
+        let choice = ChosenBottle(id: bottle.id, name: bottle.name)
+        choice.save()
+        chosen = choice
+        disconnect()
+        state.batteryPercent = nil
+        connect()
     }
 
     func simulateSip(milliliters: Int) {

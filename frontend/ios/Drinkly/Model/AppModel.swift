@@ -18,6 +18,8 @@ final class AppModel: ObservableObject {
     @Published private(set) var isLive = false
     @Published private(set) var errorMessage: String?
     @Published private(set) var bottle = BottleState()
+    /// The selected tab, so other screens can switch to one (Today's bottle pill opens the Bottle tab).
+    @Published var tab = Tab.today
     @Published private(set) var now = Date.now
     @Published var toast: String?
     /// Success or failure of signing in and the like, shown at the top.
@@ -197,6 +199,16 @@ final class AppModel: ObservableObject {
     var canSimulateSips: Bool { bottleConnection is SimulatedBottle }
     var canRingBottle: Bool { bottleConnection is BluetoothBottle }
 
+    /// Connects to `bottle` and remembers it as the user's own.
+    func chooseBottle(_ bottle: NearbyBottle) {
+        bottleConnection.choose(bottle)
+    }
+
+    /// While the Bottle tab is open, the app keeps listing the bottles in range.
+    func setBottleDiscovery(_ on: Bool) {
+        bottleConnection.discovering = on
+    }
+
     func simulateSip(milliliters: Int) {
         (bottleConnection as? SimulatedBottle)?.simulateSip(milliliters: milliliters)
     }
@@ -312,6 +324,7 @@ final class AppModel: ObservableObject {
         entries = []
         isLive = false
         errorMessage = nil
+        tab = .today
         if let message { showBanner(.failure, message) }
     }
 

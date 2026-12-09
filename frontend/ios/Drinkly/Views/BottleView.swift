@@ -1,0 +1,160 @@
+import SwiftUI
+
+/// Everything about the bottle: its state, connecting, finding it, and choosing it among the bottles in range.
+struct BottleView: View {
+    @EnvironmentObject private var model: AppModel
+
+    var body: some View {
+        ScrollView {
+            VStack(alignment: .leading, spacing: 14) {
+                statusCard
+                nearbyCard
+            }
+            .padding(.horizontal, 20)
+            .padding(.top, 16)
+            .padding(.bottom, 16)
+        }
+        .onAppear { model.setBottleDiscovery(true) }
+        .onDisappear { model.setBottleDiscovery(false) }
+        .animation(.default, value: model.bottle.nearby)
+        .animation(.default, value: model.bottle.needsChoice)
+    }
+
+    // MARK: The connected bottle
+
+    private var statusCard: some View {
+        let bottle = model.bottle
+        let connected = bottle.link == .connected
+        return Card {
+            HStack(spacing: 18) {
+                BottleIllustration(dimmed: !connected)
+                    .frame(width: 40, height: 100)
+                VStack(alignment: .leading, spacing: 4) {
+                    Text(bottle.name).font(.title3.weight(.semibold)).foregroundStyle(Theme.ink)
+                    Text(status).font(.footnote).foregroundStyle(Theme.muted)
+                    if connected, let fill = bottle.fillMl {
+                        Text(bottle.capacityMl.map { "\(Liters.text(fill)) of \(Liters.text($0)) left" } ?? "\(Liters.text(fill)) left")
+                            .font(.footnote)
+                            .foregroundStyle(Theme.muted)
+                    }
+                }
+                Spacer()
+            }
+            .accessibilityElement(children: .combine)
+
+            Button(bottle.link == .disconnected ? "Connect" : "Disconnect") { model.toggleBottle() }
+                .prominentCapsuleButton(size: .regular)
+                .frame(maxWidth: .infinity)
+            if connected && model.canRingBottle {
+                Button {
+                    model.ringBottle()
+                } label: {
+                    Label("Find my bottle", systemImage: "speaker.wave.2.fill").frame(maxWidth: .infinity)
+                }
+                .secondaryCapsuleButton()
+            }
+            if connected && model.canSimulateSips {
+                Button {
+                    model.simulateSip(milliliters: 250)
+                } label: {
+                    Text("Simulate a \(Liters.text(250)) sip").frame(maxWidth: .infinity)
+                }
+                .secondaryCapsuleButton()
+            }
+        }
+    }
+
+    private var status: String {
+        let bottle = model.bottle
+        switch bottle.link {
+        case .connected:
+            let battery = bottle.batteryPercent.map { "Battery \($0)%" + (bottle.charging ? " (charging)" : "") }
+            return (["Connected", battery] as [String?]).compactMap { $0 }.joined(separator: " · ")
+        case .connecting:
+            return bottle.needsChoice ? "Choose your bottle below" : "Looking for your bottle…"
+        case .disconnected:
+            return "Not connected"
+        }
+    }
+
+    // MARK: Bottles in range
+
+    private var nearbyCard: some View {
+        let bottle = model.bottle
+        // The connected bottle may stop advertising, so it's listed even when the scan doesn't see it
+        let current = bottle.link == .disconnected ? nil : bottle.id
+        var rows = bottle.nearby
+        if let current, !rows.contains(where: { $0.id == current }) {
+            rows.insert(NearbyBottle(id: current, name: bottle.name, rssi: 0, lastSeen: .now), at: 0)
+        }
+
+        return Card(title: "Bottles nearby") {
+            if bottle.needsChoice {
+                Label("Several bottles are in range. Tap yours.", systemImage: "hand.tap.fill")
+                    .font(.footnote.weight(.semibold))
+                    .foregroundStyle(Theme.blue)
+            }
+            if rows.isEmpty {
+                HStack(spacing: 10) {
+                    ProgressView()
+                    Text("Looking for bottles…").foregroundStyle(Theme.muted)
+                }
+                .padding(.vertical, 6)
+            }
+            ForEach(rows) { row in
+                NearbyRow(bottle: row, state: rowState(row, current: current)) { model.chooseBottle(row) }
+            }
+        }
+    }
+
+    private func rowState(_ row: NearbyBottle, current: String?) -> NearbyRow.RowState {
+        guard row.id == current else { return .other }
+        return model.bottle.link == .connected ? .connected : .connecting
+    }
+}
+
+private struct NearbyRow: View {
+    enum RowState { case other, connecting, connected }
+
+    let bottle: NearbyBottle
+    let state: RowState
+    let onChoose: () -> Void
+
+    var body: some View {
+        Button(action: onChoose) {
+            HStack(spacing: 14) {
+                Image(systemName: "waterbottle.fill")
+                    .foregroundStyle(state == .other ? Theme.blue : .white)
+                    .frame(width: 40, height: 40)
+                    .background(state == .other ? Theme.sky : Theme.blue, in: Circle())
+                VStack(alignment: .leading, spacing: 2) {
+                    Text(bottle.name).fontWeight(.semibold).foregroundStyle(Theme.ink)
+                    Text(detail).font(.footnote).foregroundStyle(Theme.muted)
+                }
+                Spacer()
+                switch state {
+                case .connected:
+                    Image(systemName: "checkmark.circle.fill").font(.title3).foregroundStyle(Theme.blue)
+                case .connecting:
+                    ProgressView()
+                case .other:
+                    Text("Connect").font(.subheadline.weight(.semibold)).foregroundStyle(Theme.blue)
+                }
+            }
+            .padding(.vertical, 4)
+            .contentShape(Rectangle())
+        }
+        .buttonStyle(.pressable)
+        .disabled(state != .other)
+        .accessibilityElement(children: .combine)
+        .accessibilityAddTraits(state == .connected ? [.isSelected] : [])
+    }
+
+    private var detail: String {
+        switch state {
+        case .connected: "Your bottle"
+        case .connecting: "Connecting…"
+        case .other: bottle.signal
+        }
+    }
+}

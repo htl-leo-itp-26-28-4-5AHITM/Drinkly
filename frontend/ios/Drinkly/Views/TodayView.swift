@@ -146,14 +146,14 @@ private struct BottlePill: View {
     private var text: String {
         switch model.bottle.link {
         case .connected: (["Paired"] + [model.bottle.batteryPercent.map { "\($0) %" }].compactMap { $0 }).joined(separator: " · ")
-        case .connecting: "Pairing…"
+        case .connecting: model.bottle.needsChoice ? "Choose bottle" : "Pairing…"
         case .disconnected: "Bottle off"
         }
     }
 
     var body: some View {
         let connected = model.bottle.link == .connected
-        Button { model.toggleBottle() } label: {
+        Button { model.tab = .bottle } label: {
             HStack(spacing: 6) {
                 Image(systemName: "waterbottle.fill")
                     .foregroundStyle(Theme.navy)
@@ -171,7 +171,7 @@ private struct BottlePill: View {
         }
         .buttonStyle(.pressable)
         .accessibilityLabel("\(model.bottle.name): \(text)")
-        .accessibilityHint(model.bottle.link == .disconnected ? "Connects the bottle" : "Disconnects the bottle")
+        .accessibilityHint("Opens the Bottle tab")
     }
 }
 
