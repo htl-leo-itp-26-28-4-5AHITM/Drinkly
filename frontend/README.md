@@ -28,8 +28,8 @@ The apps use the Quarkus backend in `../backend`: accounts (`/auth/...`, `/me`) 
 user's drinks (`/drinks` and the `/drinks/events` stream for live updates), see
 [`../backend/README.md`](../backend/README.md). Start it with `./mvnw quarkus:dev`.
 
-Default backend address (can be changed with the gear on the sign-in screen, or in
-Profile → Developer Settings):
+Default backend address (can be changed under Developer Settings, both below the sign-in card and in
+the Profile tab):
 
 - Android emulator: `http://10.0.2.2:8080`
 - iOS simulator: `http://localhost:8080`
