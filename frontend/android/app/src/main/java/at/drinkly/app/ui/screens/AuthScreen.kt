@@ -310,27 +310,31 @@ private fun EmailForm(
     }
 }
 
-/** "Continue with Google" and the like: white capsule with the provider's mark. */
+/**
+ * "Continue with Google" and the like: white capsule with the provider's mark at the same spot on the left
+ * in every button, so the marks line up, and the text centered.
+ */
 @Composable
 private fun ProviderButton(provider: SignInMethod, enabled: Boolean, onClick: () -> Unit) {
     val shape = RoundedCornerShape(50)
-    Row(
+    Box(
         Modifier
             .fillMaxWidth()
             .border(1.5.dp, DrinklyColors.Line, shape)
             .then(if (enabled) Modifier.pressable(shape, onClick = onClick) else Modifier.clip(shape))
             .background(DrinklyColors.Card)
             .padding(vertical = 13.dp),
-        horizontalArrangement = Arrangement.Center,
-        verticalAlignment = Alignment.CenterVertically,
     ) {
-        ProviderMark(provider)
-        Spacer(Modifier.width(12.dp))
+        Box(Modifier.align(Alignment.CenterStart).padding(start = 20.dp)) {
+            ProviderMark(provider)
+        }
         Text(
             "Continue with ${provider.title}",
+            Modifier.align(Alignment.Center).padding(horizontal = 52.dp),
             fontSize = 16.sp,
             fontWeight = FontWeight.SemiBold,
             color = DrinklyColors.Ink.copy(alpha = if (enabled) 1f else 0.4f),
+            maxLines = 1,
         )
     }
 }

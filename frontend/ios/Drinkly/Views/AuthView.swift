@@ -208,7 +208,8 @@ struct AuthView: View {
     }
 }
 
-/// "Continue with Google" and the like: white capsule with the provider's mark.
+/// "Continue with Google" and the like: white capsule with the provider's mark at the same spot on the left
+/// in every button, so the marks line up, and the text centered.
 private struct ProviderButton: View {
     let provider: SignInMethod
     let busy: Bool
@@ -216,16 +217,20 @@ private struct ProviderButton: View {
 
     var body: some View {
         Button(action: action) {
-            HStack(spacing: 12) {
-                ProviderMark(provider: provider)
-                    .frame(width: 22, height: 22)
-                Text("Continue with \(provider.title)")
-                    .font(.body.weight(.semibold))
-                    .foregroundStyle(Theme.ink)
-            }
-            .frame(maxWidth: .infinity)
-            .padding(.vertical, 13)
-            .background(Theme.card, in: Capsule())
+            Text("Continue with \(provider.title)")
+                .font(.body.weight(.semibold))
+                .foregroundStyle(Theme.ink)
+                .lineLimit(1)
+                .minimumScaleFactor(0.8)
+                .padding(.horizontal, 52) // clear of the mark and the spinner
+                .frame(maxWidth: .infinity)
+                .padding(.vertical, 13)
+                .overlay(alignment: .leading) {
+                    ProviderMark(provider: provider)
+                        .frame(width: 22, height: 22)
+                        .padding(.leading, 20)
+                }
+                .background(Theme.card, in: Capsule())
             .overlay(Capsule().stroke(Theme.line, lineWidth: 1.5))
             .overlay(alignment: .trailing) {
                 if busy { ProgressView().padding(.trailing, 18) }
