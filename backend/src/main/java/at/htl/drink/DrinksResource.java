@@ -2,6 +2,7 @@ package at.htl.drink;
 
 import java.net.URI;
 import java.time.Instant;
+import java.time.temporal.ChronoUnit;
 import java.util.List;
 
 import org.jboss.resteasy.reactive.RestStreamElementType;
@@ -68,7 +69,8 @@ public class DrinksResource {
         Drink drink = new Drink();
         drink.user = User.getEntityManager().getReference(User.class, currentUser.userId());
         drink.amountMl = input.amountMl();
-        drink.takenAt = input.takenAt() != null ? input.takenAt() : Instant.now();
+        // Milliseconds are plenty and every client parses them
+        drink.takenAt = (input.takenAt() != null ? input.takenAt() : Instant.now()).truncatedTo(ChronoUnit.MILLIS);
         drink.persist();
 
         changed.fire(new DrinksChanged(currentUser.userId()));
