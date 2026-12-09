@@ -4,6 +4,7 @@ built on bless (Bluetooth LE peripheral) and Tkinter."""
 import asyncio
 import random
 import time
+from pathlib import Path
 import tkinter as tk
 from dataclasses import dataclass
 from datetime import datetime
@@ -22,6 +23,25 @@ DRAIN_SECONDS = 30
 AGES = [("now", 0), ("10 min ago", 600), ("1 h ago", 3600), ("3 h ago", 3 * 3600), ("yesterday", 24 * 3600)]
 # Subscribing to all characteristics takes a moment; sips sent before that would be lost
 SETTLE_SECONDS = 1.5
+
+
+def bottle_name() -> str:
+    """"Drinkly Bottle" plus a short id that stays the same on this computer, so the app can tell bottles apart."""
+    file = Path.home() / ".drinkly-bottle-id"
+    try:
+        bottle_id = file.read_text().strip()
+    except OSError:
+        bottle_id = ""
+    if not bottle_id:
+        bottle_id = f"{random.randrange(0x10000):04X}"
+        try:
+            file.write_text(bottle_id)
+        except OSError:
+            pass
+    return f"{protocol.LOCAL_NAME} {bottle_id}"
+
+
+NAME = bottle_name()
 
 
 @dataclass
@@ -117,7 +137,7 @@ class Bottle:
     async def publish(self):
         if not self.in_range or self._server is not None:
             return
-        server = BlessServer(name=protocol.LOCAL_NAME, loop=asyncio.get_running_loop())
+        server = BlessServer(name=NAME, loop=asyncio.get_running_loop())
         server.read_request_func = self._read
         server.write_request_func = self._write
         # Values are left empty: reads are answered live and notifications set them
@@ -139,7 +159,7 @@ class Bottle:
             return
         self._server = server
         self.bluetooth = "On"
-        self.note(f'Advertising as "{protocol.LOCAL_NAME}"')
+        self.note(f'Advertising as "{NAME}"')
         self.changed()
 
     async def withdraw(self):
@@ -248,7 +268,7 @@ class App:
         self.bottle = Bottle(self.request_refresh)
         self._refresh_pending = False
         self._ringing = False
-        root.title("Drinkly Bottle")
+        root.title(NAME)
         root.geometry("940x760")
         root.minsize(860, 680)
 
