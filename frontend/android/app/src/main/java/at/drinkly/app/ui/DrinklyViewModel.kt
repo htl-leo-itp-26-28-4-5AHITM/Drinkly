@@ -197,6 +197,7 @@ class DrinklyViewModel(app: Application) : AndroidViewModel(app) {
         viewModelScope.launch {
             load()
             refreshAccount()
+            loadBottleNames()
         }
     }
 
@@ -317,6 +318,7 @@ class DrinklyViewModel(app: Application) : AndroidViewModel(app) {
     private fun signedIn(response: DrinklyApi.AuthResponse) {
         session.signedIn(response.token, response.account)
         _suggestedName.value = response.suggestedName
+        viewModelScope.launch { loadBottleNames() }
     }
 
     /** Forgets the session, e.g. after signing out or when the backend no longer accepts it. */
@@ -324,6 +326,9 @@ class DrinklyViewModel(app: Application) : AndroidViewModel(app) {
         session.clear()
         _suggestedName.value = null
         entries.value = emptyList()
+        // Bottle names belong to the account
+        nicknameStore.replaceAll(emptyMap())
+        bottleNames.value = emptyMap()
         if (message != null) showBanner(false, message)
     }
 
@@ -390,6 +395,30 @@ class DrinklyViewModel(app: Application) : AndroidViewModel(app) {
         val nickname = trimmed.takeIf { it.isNotEmpty() && it != state.name }
         nicknameStore.save(key, nickname)
         bottleNames.update { if (nickname == null) it - key else it + (key to nickname) }
+        // Kept with the account, so the name shows on every phone
+        viewModelScope.launch {
+            try {
+                api.setBottleName(key, nickname)
+            } catch (e: CancellationException) {
+                throw e
+            } catch (e: Exception) {
+                showBanner(false, "The name is only saved on this phone for now.")
+            }
+        }
+    }
+
+    /** The account's bottle names from the backend; the local copy is used while offline. */
+    private suspend fun loadBottleNames() {
+        if (session.token.value == null) return
+        val names = try {
+            api.bottleNames()
+        } catch (e: CancellationException) {
+            throw e
+        } catch (_: Exception) {
+            return
+        }
+        nicknameStore.replaceAll(names)
+        bottleNames.value = names
     }
 
     /** Connects to [bottle] and remembers it as the user's own. */

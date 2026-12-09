@@ -11,6 +11,7 @@ import org.json.JSONObject
 import java.io.IOException
 import java.net.HttpURLConnection
 import java.net.URL
+import java.net.URLEncoder
 import java.time.Instant
 
 /**
@@ -120,6 +121,21 @@ class DrinklyApi(private val baseUrl: () -> String, private val token: () -> Str
             delay(3000)
         }
     }.flowOn(Dispatchers.IO)
+
+    // Bottle names
+
+    /** The names the user gave their bottles, by what each bottle advertises. */
+    suspend fun bottleNames(): Map<String, String> = withContext(Dispatchers.IO) {
+        val array = JSONArray(request("GET", "/bottles"))
+        (0 until array.length()).associate { i -> array.getJSONObject(i).let { it.getString("key") to it.getString("name") } }
+    }
+
+    /** Names the bottle, or with null goes back to its own name. */
+    suspend fun setBottleName(key: String, name: String?) = withContext(Dispatchers.IO) {
+        val path = "/bottles/" + URLEncoder.encode(key, "UTF-8").replace("+", "%20")
+        if (name != null) request("PUT", path, JSONObject().put("name", name).toString()) else request("DELETE", path)
+        Unit
+    }
 
     // Internals
 

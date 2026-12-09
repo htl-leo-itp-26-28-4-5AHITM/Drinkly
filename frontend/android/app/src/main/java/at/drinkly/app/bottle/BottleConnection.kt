@@ -78,6 +78,12 @@ class BottleNicknames(context: Context) {
     /** Sets or, with null, removes the name for [key]. */
     fun save(key: String, nickname: String?) = prefs.edit { if (nickname == null) remove(key) else putString(key, nickname) }
 
+    /** Replaces all names, e.g. with the account's from the backend. */
+    fun replaceAll(names: Map<String, String>) = prefs.edit {
+        clear()
+        names.forEach { (key, name) -> putString(key, name) }
+    }
+
     companion object {
         const val MAX_LENGTH = 30
 

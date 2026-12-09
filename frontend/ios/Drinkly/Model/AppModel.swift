@@ -145,6 +145,7 @@ final class AppModel: ObservableObject {
         Task {
             await load()
             await refreshAccount()
+            await loadBottleNames()
         }
     }
 
@@ -209,8 +210,26 @@ final class AppModel: ObservableObject {
         guard let id = reportedBottle.id else { return }
         let key = BottleNicknames.key(id: id, name: reportedBottle.name)
         let trimmed = String(name.trimmingCharacters(in: .whitespaces).prefix(BottleNicknames.maxLength))
-        bottleNicknames[key] = trimmed.isEmpty || trimmed == reportedBottle.name ? nil : trimmed
+        let nickname = trimmed.isEmpty || trimmed == reportedBottle.name ? nil : trimmed
+        bottleNicknames[key] = nickname
         BottleNicknames.save(bottleNicknames)
+        bottle = withNicknames(reportedBottle)
+        // Kept with the account, so the name shows on every phone
+        let api = api
+        Task {
+            do {
+                try await api.setBottleName(nickname, for: key)
+            } catch {
+                showBanner(.failure, "The name is only saved on this phone for now.")
+            }
+        }
+    }
+
+    /// The account's bottle names from the backend; the local copy is used while offline.
+    private func loadBottleNames() async {
+        guard isSignedIn, let names = try? await api.bottleNames() else { return }
+        bottleNicknames = names
+        BottleNicknames.save(names)
         bottle = withNicknames(reportedBottle)
     }
 
@@ -338,6 +357,7 @@ final class AppModel: ObservableObject {
         account = response.user
         suggestedName = response.suggestedName
         startLiveUpdates()
+        Task { await loadBottleNames() }
     }
 
     /// Forgets the session, e.g. after signing out or when the backend no longer accepts it.
@@ -351,6 +371,10 @@ final class AppModel: ObservableObject {
         isLive = false
         errorMessage = nil
         tab = .today
+        // Bottle names belong to the account
+        bottleNicknames = [:]
+        BottleNicknames.save([:])
+        bottle = withNicknames(reportedBottle)
         if let message { showBanner(.failure, message) }
     }
 

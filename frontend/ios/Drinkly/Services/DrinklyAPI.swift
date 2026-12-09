@@ -122,6 +122,30 @@ struct DrinklyAPI {
         }
     }
 
+    // MARK: Bottle names
+
+    private struct BottleName: Codable {
+        var key: String?
+        let name: String
+    }
+
+    /// The names the user gave their bottles, by what each bottle advertises.
+    func bottleNames() async throws -> [String: String] {
+        let names: [BottleName] = try await decode(send(request("GET", "/bottles")))
+        return Dictionary(names.compactMap { name in name.key.map { ($0, name.name) } }, uniquingKeysWith: { $1 })
+    }
+
+    /// Names the bottle, or with nil goes back to its own name.
+    func setBottleName(_ name: String?, for key: String) async throws {
+        let allowed = CharacterSet.alphanumerics.union(CharacterSet(charactersIn: "-._~"))
+        let path = "/bottles/" + (key.addingPercentEncoding(withAllowedCharacters: allowed) ?? key)
+        if let name {
+            _ = try await send(json("PUT", path, BottleName(key: nil, name: name)))
+        } else {
+            _ = try await send(request("DELETE", path))
+        }
+    }
+
     // MARK: Internals
 
     private static func entry(_ drink: Drink) -> DrinkEntry {
