@@ -153,6 +153,12 @@ interface BottleConnection {
     /** Connects to [bottle] from [BottleState.nearby] and remembers it as yours. */
     fun choose(bottle: NearbyBottle)
 
-    /** While on, keeps looking for bottles even when one is connected, to list the others (the Bottle tab). */
+    /** While on, keeps looking for bottles even when one is connected, to list the others (Profile). */
     fun setDiscovering(on: Boolean)
+
+    /**
+     * Whether the only bottle in range is connected by itself the first time. Off while the user picks one
+     * after signing up or logging in.
+     */
+    var autoChoose: Boolean
 }

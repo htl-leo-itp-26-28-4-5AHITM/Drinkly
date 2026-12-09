@@ -74,6 +74,7 @@ import at.drinkly.app.data.SignInMethod
 import at.drinkly.app.data.liters
 import at.drinkly.app.ui.screens.ActivityScreen
 import at.drinkly.app.ui.screens.AuthScreen
+import at.drinkly.app.ui.screens.BottleSetupScreen
 import at.drinkly.app.ui.screens.NameOnboardingScreen
 import at.drinkly.app.ui.screens.ProfileScreen
 import at.drinkly.app.ui.screens.RemindersScreen
@@ -144,9 +145,11 @@ fun DrinklyApp(vm: DrinklyViewModel) {
     }
 
     val account by vm.account.collectAsStateWithLifecycle()
+    val bottleSetupPending by vm.bottleSetupPending.collectAsStateWithLifecycle()
     val stage = when {
         account == null -> Stage.SIGNED_OUT
         account?.name == null -> Stage.NAMING
+        bottleSetupPending -> Stage.BOTTLE
         else -> Stage.READY
     }
     // The next person to sign in starts on Today
@@ -183,6 +186,12 @@ fun DrinklyApp(vm: DrinklyViewModel) {
                     val suggestedName by vm.suggestedName.collectAsStateWithLifecycle()
                     NameOnboardingScreen(suggestedName, onSave = vm::setName)
                 }
+                Stage.BOTTLE -> BottleSetupScreen(
+                    dashboard.bottle,
+                    onConnect = vm::chooseBottle,
+                    onDiscovering = onBottleDiscovery,
+                    onDone = vm::finishBottleSetup,
+                )
                 Stage.READY -> MainTabs(
                     vm, dashboard, tab, onTab = { tab = it }, toggleBottle = toggleBottle, onBottleDiscovery = onBottleDiscovery,
                     introPending = introPending, onIntroPlayed = { introPending = false },
@@ -208,7 +217,7 @@ fun DrinklyApp(vm: DrinklyViewModel) {
     }
 }
 
-private enum class Stage { SIGNED_OUT, NAMING, READY }
+private enum class Stage { SIGNED_OUT, NAMING, BOTTLE, READY }
 
 /** The success or failure message at the top; tap to close it early. */
 @Composable

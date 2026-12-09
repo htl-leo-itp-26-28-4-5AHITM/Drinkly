@@ -19,6 +19,15 @@ class SessionStore(context: Context) {
     val token: StateFlow<String?> = _token.asStateFlow()
     val account: StateFlow<Account?> = _account.asStateFlow()
 
+    private val _bottleSetupPending = MutableStateFlow(prefs.getBoolean("bottleSetupPending", false))
+    /** After signing up (and naming the account) or logging in, the app offers to connect a bottle first. */
+    val bottleSetupPending: StateFlow<Boolean> = _bottleSetupPending.asStateFlow()
+
+    fun setBottleSetupPending(pending: Boolean) {
+        prefs.edit { putBoolean("bottleSetupPending", pending) }
+        _bottleSetupPending.value = pending
+    }
+
     init {
         // A token without its account is of no use
         if (_token.value != null && _account.value == null) clear()
@@ -45,6 +54,7 @@ class SessionStore(context: Context) {
         prefs.edit { clear() }
         _token.value = null
         _account.value = null
+        _bottleSetupPending.value = false
     }
 
     private fun loadAccount(): Account? {

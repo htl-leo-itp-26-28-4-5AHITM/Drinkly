@@ -152,7 +152,13 @@ class DrinklyViewModel(app: Application) : AndroidViewModel(app) {
                 ),
             )
 
+    /** After signing up or logging in, a step to connect the bottle comes before the tabs. */
+    val bottleSetupPending: StateFlow<Boolean> = session.bottleSetupPending
+
     init {
+        // While the user picks a bottle, nothing connects by itself
+        bottle.autoChoose = !session.bottleSetupPending.value
+        viewModelScope.launch { session.bottleSetupPending.collect { bottle.autoChoose = !it } }
         bottle.connect()
         ReminderScheduler.apply(app, store.current)
 
@@ -257,6 +263,7 @@ class DrinklyViewModel(app: Application) : AndroidViewModel(app) {
     suspend fun login(email: String, password: String) {
         val response = api.login(email, password)
         signedIn(response)
+        session.setBottleSetupPending(true)
         showBanner(true, welcome(response.account))
     }
 
@@ -280,6 +287,7 @@ class DrinklyViewModel(app: Application) : AndroidViewModel(app) {
                 try {
                     val response = api.exchange(code)
                     signedIn(response)
+                    session.setBottleSetupPending(true)
                     val account = response.account
                     showBanner(true, if (account.name == null) "Signed in with ${account.signInMethod.title}." else welcome(account))
                 } catch (e: CancellationException) {
@@ -293,8 +301,11 @@ class DrinklyViewModel(app: Application) : AndroidViewModel(app) {
         }
     }
 
+    /** Names a new account during onboarding; connecting a bottle comes next. */
     suspend fun setName(name: String) {
-        session.update(api.updateProfile(name = name))
+        val named = api.updateProfile(name = name)
+        session.setBottleSetupPending(true)
+        session.update(named)
         _suggestedName.value = null
     }
 
@@ -420,6 +431,9 @@ class DrinklyViewModel(app: Application) : AndroidViewModel(app) {
         nicknameStore.replaceAll(names)
         bottleNames.value = names
     }
+
+    /** Ends the bottle step after signing up or logging in, with or without a bottle. */
+    fun finishBottleSetup() = session.setBottleSetupPending(false)
 
     /** Connects to [bottle] and remembers it as the user's own. */
     fun chooseBottle(bottle: NearbyBottle) = this.bottle.choose(bottle)

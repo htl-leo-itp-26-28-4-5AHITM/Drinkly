@@ -24,6 +24,7 @@ class SimulatedBottle(context: Context, private val scope: CoroutineScope) : Bot
     private val _sips = MutableSharedFlow<BottleSip>(extraBufferCapacity = 8)
     private var job: Job? = null
     private var searchJob: Job? = null
+    override var autoChoose = true
     private val store = ChosenBottle.Store(context)
     private var chosen = store.load()
 

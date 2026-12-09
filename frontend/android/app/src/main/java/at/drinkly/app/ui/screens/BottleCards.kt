@@ -60,7 +60,8 @@ import at.drinkly.app.ui.components.SectionCard
 import at.drinkly.app.ui.theme.DrinklyColors
 import java.time.Instant
 
-private enum class RowState { OTHER, CONNECTING, CONNECTED }
+/** How a bottle in the list relates to the phone. */
+enum class RowState { OTHER, CONNECTING, CONNECTED }
 
 /**
  * Everything about the bottle, shown in Profile: its state, connecting, finding it, and choosing it among
@@ -227,8 +228,9 @@ private fun NearbyCard(d: Dashboard, onChoose: (NearbyBottle) -> Unit) {
     }
 }
 
+/** One bottle in range; tap to connect it. */
 @Composable
-private fun NearbyRow(bottle: NearbyBottle, state: RowState, onChoose: () -> Unit) {
+fun NearbyRow(bottle: NearbyBottle, state: RowState, onChoose: () -> Unit) {
     val other = state == RowState.OTHER
     Row(
         Modifier

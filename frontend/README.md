@@ -8,7 +8,9 @@ Native apps for the Drinkly bottle:
 
 Signed out, both apps show a card to sign up with email or continue with Google, Apple or Facebook,
 with "Already have an account?" leading to the login form. A new account is then asked
-"How should we call you?" before the tabs appear.
+"How should we call you?". After that, and after every login, "Connect your bottle" shows the first
+bottle found in large with "Connect", "Select another bottle" (all bottles in range) and "Continue
+without bottle"; a bottle the phone already knows connects by itself and is just confirmed there.
 
 Both apps have the same four tabs (icons only in the tab bar):
 

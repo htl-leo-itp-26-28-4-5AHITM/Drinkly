@@ -55,6 +55,7 @@ class BluetoothBottle(private val context: Context) : BottleConnection {
     /** Bottles seen while scanning, by address; the device is kept to connect to it later. */
     private val found = mutableMapOf<String, Pair<BluetoothDevice, NearbyBottle>>()
     private var autoChoicePending = false
+    override var autoChoose = true
 
     /** Android runs one GATT request at a time, so subscriptions and reads wait in line. */
     private val requests = ArrayDeque<(BluetoothGatt) -> Boolean>()
@@ -163,11 +164,11 @@ class BluetoothBottle(private val context: Context) : BottleConnection {
 
     /** The first time: looks around briefly, then connects if there is exactly one bottle, or asks which one. */
     private fun chooseAutomatically() {
-        if (autoChoicePending || found.isEmpty()) return
+        if (!autoChoose || autoChoicePending || found.isEmpty()) return
         autoChoicePending = true
         main.postDelayed({
             autoChoicePending = false
-            if (!wanted || chosen != null || gatt != null) return@postDelayed
+            if (!autoChoose || !wanted || chosen != null || gatt != null) return@postDelayed
             val nearby = _state.value.nearby
             if (nearby.size == 1) choose(nearby.single()) else _state.update { it.copy(needsChoice = nearby.size > 1) }
         }, LOOK_AROUND_MS)
