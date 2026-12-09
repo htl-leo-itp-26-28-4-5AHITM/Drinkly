@@ -18,13 +18,15 @@ that the apps show as is.
 | `PUT /me/password` `{currentPassword, newPassword}` | Signs out the other devices |
 | `GET /drinks`, `POST /drinks` `{amountMl, takenAt?}`, `DELETE /drinks/{id}` | The account's drinks |
 | `GET /drinks/events` | Server-sent events: `connected`, then `changed` for each change |
+| `GET /bottles` | The names the user gave their bottles: `[{key, name}]` |
+| `PUT /bottles/{key}` `{name}`, `DELETE /bottles/{key}` | Names a bottle or goes back to its own name; `key` is what the bottle advertises, e.g. `Drinkly Bottle 4F2A` |
 
 `user` is `{id, email, name, signInMethod, hasPassword}`; `name` is `null` until onboarding sets it.
 
 ## Database
 
 Flyway owns the schema (`src/main/resources/db/migration`): `users`, `user_identities` (accounts at
-Google, Apple or Facebook), `sessions` (only a hash of each token is stored) and `drinks`. Passwords are
+Google, Apple or Facebook), `sessions` (only a hash of each token is stored), `drinks` and `bottle_names` (names users gave their bottles). Passwords are
 stored as PBKDF2-SHA256 hashes. Version 1 replaces the old `DrinkingRecord` table, whose entries had
 no accounts.
 
