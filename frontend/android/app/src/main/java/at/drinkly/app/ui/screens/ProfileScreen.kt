@@ -25,6 +25,7 @@ import androidx.compose.foundation.text.KeyboardActions
 import androidx.compose.foundation.text.KeyboardOptions
 import androidx.compose.foundation.verticalScroll
 import androidx.compose.material.icons.Icons
+import androidx.compose.material.icons.rounded.AccountCircle
 import androidx.compose.material.icons.rounded.Add
 import androidx.compose.material.icons.rounded.Check
 import androidx.compose.material.icons.rounded.ExpandMore
@@ -69,6 +70,7 @@ import at.drinkly.app.data.Appearance
 import at.drinkly.app.data.Hydration
 import at.drinkly.app.ui.Dashboard
 import at.drinkly.app.ui.components.BottleIllustration
+import at.drinkly.app.ui.components.CommitTextField
 import at.drinkly.app.ui.components.PillPicker
 import at.drinkly.app.ui.components.SectionCard
 import at.drinkly.app.ui.theme.DrinklyColors
@@ -86,8 +88,12 @@ fun ProfileScreen(
     onSimulateSip: ((Int) -> Unit)?,
     /** Only for a bottle over Bluetooth. */
     onRingBottle: (() -> Unit)?,
+    onSaveProfile: suspend (name: String?, email: String?) -> Unit,
+    onChangePassword: suspend (current: String, new: String) -> Unit,
+    onLogout: () -> Unit,
 ) {
     val s = d.settings
+    var showEditProfile by rememberSaveable { mutableStateOf(false) }
 
     Column(
         Modifier
@@ -104,17 +110,19 @@ fun ProfileScreen(
                 Modifier.size(64.dp).clip(CircleShape).background(DrinklyColors.Blue),
                 contentAlignment = Alignment.Center,
             ) {
-                Text(s.username.take(2).uppercase(), color = Color.White, fontSize = 22.sp, fontWeight = FontWeight.SemiBold)
+                Text(d.account?.initials.orEmpty(), color = Color.White, fontSize = 22.sp, fontWeight = FontWeight.SemiBold)
             }
             Spacer(Modifier.width(16.dp))
             Column {
-                Text(s.username, fontSize = 22.sp, fontWeight = FontWeight.SemiBold, color = DrinklyColors.Ink)
+                Text(d.account?.name.orEmpty(), fontSize = 22.sp, fontWeight = FontWeight.SemiBold, color = DrinklyColors.Ink)
                 Text("${d.streak}-day streak · ${liters(s.goalMl)} goal", color = DrinklyColors.Muted)
             }
         }
 
-        SectionCard("Name") {
-            CommitTextField(s.username, onCommit = { name -> onUpdate { it.copy(username = name) } })
+        OutlinedButton(onClick = { showEditProfile = true }, modifier = Modifier.fillMaxWidth().height(48.dp)) {
+            Icon(Icons.Rounded.AccountCircle, contentDescription = null, modifier = Modifier.size(20.dp))
+            Spacer(Modifier.width(8.dp))
+            Text("Edit Profile", fontWeight = FontWeight.SemiBold)
         }
 
         SectionCard("Daily goal") {
@@ -225,6 +233,15 @@ fun ProfileScreen(
                 }
             }
         }
+
+        TextButton(onClick = onLogout, modifier = Modifier.align(Alignment.CenterHorizontally)) {
+            Text("Log out", fontWeight = FontWeight.SemiBold, color = DrinklyColors.Red)
+        }
+    }
+
+    val account = d.account
+    if (showEditProfile && account != null) {
+        EditProfileSheet(account, onDismiss = { showEditProfile = false }, onSaveProfile = onSaveProfile, onChangePassword = onChangePassword)
     }
 }
 
@@ -282,31 +299,4 @@ private fun GoalHistoryChart(d: Dashboard, modifier: Modifier = Modifier) {
             drawText(layout, topLeft = Offset(left, h + 4.dp.toPx()))
         }
     }
-}
-
-/** Text field that only saves when confirmed, so the backend isn't re-queried on every keystroke. */
-@Composable
-private fun CommitTextField(
-    value: String,
-    onCommit: (String) -> Unit,
-    keyboardType: KeyboardType = KeyboardType.Text,
-) {
-    var text by rememberSaveable(value) { mutableStateOf(value) }
-    val changed = text.trim().isNotEmpty() && text.trim() != value
-    OutlinedTextField(
-        value = text,
-        onValueChange = { text = it },
-        singleLine = true,
-        shape = RoundedCornerShape(14.dp),
-        modifier = Modifier.fillMaxWidth(),
-        keyboardOptions = KeyboardOptions(keyboardType = keyboardType, imeAction = ImeAction.Done),
-        keyboardActions = KeyboardActions(onDone = { if (changed) onCommit(text.trim()) }),
-        trailingIcon = {
-            if (changed) {
-                IconButton(onClick = { onCommit(text.trim()) }) {
-                    Icon(Icons.Rounded.Check, contentDescription = "Save", tint = DrinklyColors.Blue)
-                }
-            }
-        },
-    )
 }

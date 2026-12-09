@@ -1,6 +1,7 @@
 package at.drinkly.app.ui
 
 import android.app.Application
+import android.net.Uri
 import androidx.lifecycle.AndroidViewModel
 import androidx.lifecycle.viewModelScope
 import at.drinkly.app.data.liters
@@ -10,6 +11,7 @@ import at.drinkly.app.bottle.BottleConnection
 import at.drinkly.app.bottle.BottleLink
 import at.drinkly.app.bottle.BottleState
 import at.drinkly.app.bottle.SimulatedBottle
+import at.drinkly.app.data.Account
 import at.drinkly.app.data.AppSettings
 import at.drinkly.app.data.Appearance
 import at.drinkly.app.data.DrinkEntry
@@ -18,7 +20,9 @@ import at.drinkly.app.data.GoalChange
 import at.drinkly.app.data.Hydration
 import at.drinkly.app.data.HydrationMessage
 import at.drinkly.app.data.HydrationStatus
+import at.drinkly.app.data.SessionStore
 import at.drinkly.app.data.SettingsStore
+import at.drinkly.app.data.SignInMethod
 import at.drinkly.app.reminders.ReminderScheduler
 import at.drinkly.app.reminders.ReminderWorker
 import kotlinx.coroutines.CancellationException
@@ -29,6 +33,7 @@ import kotlinx.coroutines.flow.SharedFlow
 import kotlinx.coroutines.flow.SharingStarted
 import kotlinx.coroutines.flow.StateFlow
 import kotlinx.coroutines.flow.asSharedFlow
+import kotlinx.coroutines.flow.asStateFlow
 import kotlinx.coroutines.flow.collectLatest
 import kotlinx.coroutines.flow.combine
 import kotlinx.coroutines.flow.distinctUntilChanged
@@ -49,6 +54,7 @@ data class SyncState(
 
 /** Everything the screens show, derived from the entries and settings. */
 data class Dashboard(
+    val account: Account?,
     val settings: AppSettings,
     val entries: List<DrinkEntry>,
     val totals: Map<LocalDate, Int>,
@@ -76,13 +82,26 @@ data class Dashboard(
 /** A drink that was just saved, by hand or measured by the bottle. */
 data class AddedDrink(val entry: DrinkEntry, val fromBottle: Boolean)
 
-/** Settings plus the goal history and when today started. */
-private data class Profile(val settings: AppSettings, val goalHistory: List<GoalChange>, val firstActive: LocalDateTime?)
+/** The account and settings plus the goal history and when today started. */
+private data class Profile(
+    val account: Account?,
+    val settings: AppSettings,
+    val goalHistory: List<GoalChange>,
+    val firstActive: LocalDateTime?,
+)
 
 class DrinklyViewModel(app: Application) : AndroidViewModel(app) {
 
     private val store = SettingsStore(app)
-    private val api = DrinklyApi { store.current.backendUrl }
+    private val session = SessionStore(app)
+    private val api = DrinklyApi({ store.current.backendUrl }, { session.token.value })
+
+    /** The signed-in user; null when signed out. */
+    val account: StateFlow<Account?> = session.account
+
+    private val _suggestedName = MutableStateFlow<String?>(null)
+    /** The name a sign-on provider knows, to prefill onboarding. */
+    val suggestedName: StateFlow<String?> = _suggestedName.asStateFlow()
     // Emulators have no Bluetooth that reaches a bottle
     private val bottle: BottleConnection =
         if (BluetoothBottle.isAvailable(app)) BluetoothBottle(app) else SimulatedBottle(viewModelScope)
@@ -110,14 +129,14 @@ class DrinklyViewModel(app: Application) : AndroidViewModel(app) {
     val appearance: StateFlow<Appearance> =
         store.settings.map { it.appearance }.stateIn(viewModelScope, SharingStarted.Eagerly, store.current.appearance)
 
-    private val profile = combine(store.settings, store.goalHistory, store.firstActive, ::Profile)
+    private val profile = combine(session.account, store.settings, store.goalHistory, store.firstActive, ::Profile)
 
     val dashboard: StateFlow<Dashboard> =
         combine(entries, profile, bottle.state, sync, clock, ::buildDashboard)
             .stateIn(
                 viewModelScope, SharingStarted.Eagerly,
                 buildDashboard(
-                    emptyList(), Profile(store.current, store.goalHistory.value, store.firstActive.value),
+                    emptyList(), Profile(session.account.value, store.current, store.goalHistory.value, store.firstActive.value),
                     bottle.state.value, sync.value, LocalDateTime.now(),
                 ),
             )
@@ -126,10 +145,12 @@ class DrinklyViewModel(app: Application) : AndroidViewModel(app) {
         bottle.connect()
         ReminderScheduler.apply(app, store.current)
 
-        // (Re)load and follow the backend's live stream whenever the server or user changes
+        // (Re)load and follow the backend's live stream whenever the server or the session changes
         viewModelScope.launch {
-            store.settings.map { it.backendUrl to it.username }.distinctUntilChanged().collectLatest {
+            combine(store.settings.map { it.backendUrl }, session.token, ::Pair).distinctUntilChanged().collectLatest { (_, token) ->
                 entries.value = emptyList()
+                sync.value = SyncState()
+                if (token == null) return@collectLatest
                 api.liveEvents().collect { event ->
                     when (event) {
                         DrinklyApi.LiveEvent.Connected -> {
@@ -162,13 +183,17 @@ class DrinklyViewModel(app: Application) : AndroidViewModel(app) {
 
     fun refresh() {
         store.markActive()
-        viewModelScope.launch { load() }
+        viewModelScope.launch {
+            load()
+            refreshAccount()
+        }
     }
 
     fun addDrink(milliliters: Int, takenAt: Instant? = null, fromBottle: Boolean = false) {
+        if (session.token.value == null) return
         viewModelScope.launch {
             try {
-                val entry = api.add(store.current.username, milliliters, takenAt)
+                val entry = api.add(milliliters, takenAt)
                 load()
                 _added.tryEmit(AddedDrink(entry, fromBottle))
             } catch (e: CancellationException) {
@@ -176,6 +201,97 @@ class DrinklyViewModel(app: Application) : AndroidViewModel(app) {
             } catch (e: Exception) {
                 _messages.tryEmit("Couldn't save the drink. ${e.message.orEmpty()}".trim())
             }
+        }
+    }
+
+    // Account. These throw, with a message to show, when the backend says no.
+
+    suspend fun register(email: String, password: String) = signedIn(api.register(email, password))
+
+    suspend fun login(email: String, password: String) = signedIn(api.login(email, password))
+
+    /** Where the browser starts a sign-in with Google, Apple or Facebook. */
+    fun ssoStartUrl(provider: SignInMethod): String = api.ssoStartUrl(provider)
+
+    private val _ssoError = MutableStateFlow<String?>(null)
+    /** Why the last sign-in in the browser didn't work. */
+    val ssoError: StateFlow<String?> = _ssoError.asStateFlow()
+
+    private val _ssoBusy = MutableStateFlow(false)
+    /** True while the code from the browser is traded for a session. */
+    val ssoBusy: StateFlow<Boolean> = _ssoBusy.asStateFlow()
+
+    fun clearSsoError() {
+        _ssoError.value = null
+    }
+
+    /** Finishes a sign-in in the browser; [uri] is `drinkly://auth?code=…` or `?error=…`. */
+    fun finishSso(uri: Uri) {
+        val error = uri.getQueryParameter("error")
+        val code = uri.getQueryParameter("code")
+        _ssoError.value = null
+        when {
+            error == "cancelled" -> Unit
+            error != null -> _ssoError.value = error
+            code == null -> _ssoError.value = "Signing in didn't work. Please try again."
+            else -> viewModelScope.launch {
+                _ssoBusy.value = true
+                try {
+                    signedIn(api.exchange(code))
+                } catch (e: CancellationException) {
+                    throw e
+                } catch (e: Exception) {
+                    _ssoError.value = e.message ?: "Signing in didn't work. Please try again."
+                } finally {
+                    _ssoBusy.value = false
+                }
+            }
+        }
+    }
+
+    suspend fun setName(name: String) {
+        session.update(api.updateProfile(name = name))
+        _suggestedName.value = null
+    }
+
+    /** Leaves out what is null; only possible after signing in with email. */
+    suspend fun updateProfile(name: String?, email: String?) {
+        session.update(api.updateProfile(name = name, email = email))
+    }
+
+    suspend fun changePassword(current: String, new: String) = api.changePassword(current, new)
+
+    fun logout() {
+        val token = session.token.value
+        viewModelScope.launch {
+            // The session is forgotten here either way; this only ends it on the server too
+            runCatching { DrinklyApi({ store.current.backendUrl }, { token }).logout() }
+        }
+        signedOut()
+    }
+
+    private fun signedIn(response: DrinklyApi.AuthResponse) {
+        session.signedIn(response.token, response.account)
+        _suggestedName.value = response.suggestedName
+    }
+
+    /** Forgets the session, e.g. after signing out or when the backend no longer accepts it. */
+    private fun signedOut(message: String? = null) {
+        session.clear()
+        _suggestedName.value = null
+        entries.value = emptyList()
+        if (message != null) _messages.tryEmit(message)
+    }
+
+    private suspend fun refreshAccount() {
+        if (session.token.value == null) return
+        try {
+            session.update(api.me())
+        } catch (e: DrinklyApi.ApiException) {
+            if (e.unauthorized) signedOut("Please sign in again.")
+        } catch (e: CancellationException) {
+            throw e
+        } catch (_: Exception) {
         }
     }
 
@@ -249,13 +365,17 @@ class DrinklyViewModel(app: Application) : AndroidViewModel(app) {
     }
 
     private suspend fun load() {
+        if (session.token.value == null) return
         val settings = store.current
         sync.update { it.copy(loading = true) }
         try {
-            entries.value = api.entries(settings.username).sortedByDescending { it.timestamp }
+            entries.value = api.drinks().sortedByDescending { it.timestamp }
             sync.update { it.copy(error = null) }
         } catch (e: CancellationException) {
             throw e
+        } catch (e: DrinklyApi.ApiException) {
+            if (e.unauthorized) signedOut("Please sign in again.")
+            else sync.update { it.copy(error = "Can't reach the backend at ${settings.backendUrl}") }
         } catch (e: Exception) {
             sync.update { it.copy(error = "Can't reach the backend at ${settings.backendUrl}") }
         } finally {
@@ -282,6 +402,7 @@ class DrinklyViewModel(app: Application) : AndroidViewModel(app) {
         val dayStart = Hydration.dayStart(now, settings.wakeHour, settings.startOnWakeUp, profile.firstActive, entries)
         val expected = Hydration.expectedBy(now.toLocalTime(), settings.goalMl, dayStart.toLocalTime(), settings.sleepHour)
         return Dashboard(
+            account = profile.account,
             settings = settings,
             entries = entries,
             totals = totals,

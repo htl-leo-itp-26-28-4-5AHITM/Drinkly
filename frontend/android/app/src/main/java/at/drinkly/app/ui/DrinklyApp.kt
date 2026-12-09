@@ -1,5 +1,7 @@
 package at.drinkly.app.ui
 
+import android.content.ActivityNotFoundException
+import android.net.Uri
 import androidx.activity.compose.rememberLauncherForActivityResult
 import androidx.activity.result.contract.ActivityResultContracts
 import androidx.compose.animation.AnimatedVisibility
@@ -42,6 +44,7 @@ import androidx.compose.runtime.LaunchedEffect
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.remember
+import androidx.compose.runtime.rememberCoroutineScope
 import androidx.compose.runtime.saveable.rememberSaveable
 import androidx.compose.runtime.setValue
 import androidx.compose.ui.Alignment
@@ -63,13 +66,18 @@ import androidx.lifecycle.compose.LifecycleEventEffect
 import androidx.lifecycle.compose.collectAsStateWithLifecycle
 import at.drinkly.app.bottle.BluetoothBottle
 import at.drinkly.app.bottle.BottleLink
+import androidx.browser.customtabs.CustomTabsIntent
+import at.drinkly.app.data.SignInMethod
 import at.drinkly.app.data.liters
 import at.drinkly.app.ui.screens.ActivityScreen
+import at.drinkly.app.ui.screens.AuthScreen
+import at.drinkly.app.ui.screens.NameOnboardingScreen
 import at.drinkly.app.ui.screens.ProfileScreen
 import at.drinkly.app.ui.screens.RemindersScreen
 import at.drinkly.app.ui.screens.TodayScreen
 import at.drinkly.app.ui.components.pressScale
 import at.drinkly.app.ui.theme.DrinklyColors
+import kotlinx.coroutines.CoroutineScope
 import kotlinx.coroutines.delay
 import kotlinx.coroutines.flow.collectLatest
 import kotlinx.coroutines.launch
@@ -86,6 +94,7 @@ fun DrinklyApp(vm: DrinklyViewModel) {
     val dashboard by vm.dashboard.collectAsStateWithLifecycle()
     var tab by rememberSaveable { mutableStateOf(Tab.TODAY) }
     val snackbar = remember { SnackbarHostState() }
+    val scope = rememberCoroutineScope()
     var added by remember { mutableStateOf<AddedDrink?>(null) }
     var addedVisible by remember { mutableStateOf(false) }
 
@@ -126,7 +135,75 @@ fun DrinklyApp(vm: DrinklyViewModel) {
         }
     }
 
+    val account by vm.account.collectAsStateWithLifecycle()
+    val stage = when {
+        account == null -> Stage.SIGNED_OUT
+        account?.name == null -> Stage.NAMING
+        else -> Stage.READY
+    }
+    val openSso = { provider: SignInMethod ->
+        vm.clearSsoError()
+        try {
+            CustomTabsIntent.Builder().setShowTitle(true).build().launchUrl(context, Uri.parse(vm.ssoStartUrl(provider)))
+        } catch (_: ActivityNotFoundException) {
+            launchSnack(snackbar, scope, "There's no browser to sign in with.")
+        }
+    }
+
     Box(Modifier.fillMaxSize().background(DrinklyColors.Sky)) {
+        Crossfade(targetState = stage, label = "stage") { current ->
+            when (current) {
+                Stage.SIGNED_OUT -> {
+                    val ssoBusy by vm.ssoBusy.collectAsStateWithLifecycle()
+                    val ssoError by vm.ssoError.collectAsStateWithLifecycle()
+                    AuthScreen(
+                        backendUrl = dashboard.settings.backendUrl,
+                        ssoBusy = ssoBusy,
+                        ssoError = ssoError,
+                        onRegister = vm::register,
+                        onLogin = vm::login,
+                        onSso = openSso,
+                        onBackendUrl = { url -> vm.updateSettings { it.copy(backendUrl = url) } },
+                    )
+                }
+                Stage.NAMING -> {
+                    val suggestedName by vm.suggestedName.collectAsStateWithLifecycle()
+                    NameOnboardingScreen(suggestedName, onSave = vm::setName)
+                }
+                Stage.READY -> MainTabs(
+                    vm, dashboard, tab, onTab = { tab = it }, toggleBottle = toggleBottle,
+                    introPending = introPending, onIntroPlayed = { introPending = false },
+                    added = added, addedVisible = addedVisible, onUndo = { addedVisible = false },
+                )
+            }
+        }
+        SnackbarHost(
+            snackbar,
+            Modifier.align(Alignment.BottomCenter).navigationBarsPadding().padding(bottom = if (stage == Stage.READY) 92.dp else 24.dp),
+        ) { data -> Toast(data.visuals.message) }
+    }
+}
+
+private enum class Stage { SIGNED_OUT, NAMING, READY }
+
+private fun launchSnack(snackbar: SnackbarHostState, scope: CoroutineScope, message: String) {
+    scope.launch { snackbar.showSnackbar(message) }
+}
+
+@Composable
+private fun MainTabs(
+    vm: DrinklyViewModel,
+    dashboard: Dashboard,
+    tab: Tab,
+    onTab: (Tab) -> Unit,
+    toggleBottle: () -> Unit,
+    introPending: Boolean,
+    onIntroPlayed: () -> Unit,
+    added: AddedDrink?,
+    addedVisible: Boolean,
+    onUndo: () -> Unit,
+) {
+    Box(Modifier.fillMaxSize()) {
         Crossfade(targetState = tab, label = "tab") { current ->
             when (current) {
                 Tab.TODAY -> TodayScreen(
@@ -135,7 +212,7 @@ fun DrinklyApp(vm: DrinklyViewModel) {
                     onRefresh = vm::refresh,
                     onBottle = toggleBottle,
                     playIntro = introPending,
-                    onIntroPlayed = { introPending = false },
+                    onIntroPlayed = onIntroPlayed,
                 )
                 Tab.ACTIVITY -> ActivityScreen(dashboard, onDelete = vm::deleteDrink)
                 Tab.REMINDERS -> RemindersScreen(dashboard, onUpdate = vm::updateSettings, onTest = vm::sendTestReminder)
@@ -145,13 +222,12 @@ fun DrinklyApp(vm: DrinklyViewModel) {
                     onToggleBottle = toggleBottle,
                     onSimulateSip = if (vm.canSimulateSips) vm::simulateSip else null,
                     onRingBottle = if (vm.canRingBottle) vm::ringBottle else null,
+                    onSaveProfile = vm::updateProfile,
+                    onChangePassword = vm::changePassword,
+                    onLogout = vm::logout,
                 )
             }
         }
-        SnackbarHost(
-            snackbar,
-            Modifier.align(Alignment.BottomCenter).navigationBarsPadding().padding(bottom = 92.dp),
-        ) { data -> Toast(data.visuals.message) }
         AnimatedVisibility(
             addedVisible,
             Modifier.align(Alignment.TopCenter).statusBarsPadding().padding(top = 8.dp),
@@ -160,13 +236,13 @@ fun DrinklyApp(vm: DrinklyViewModel) {
         ) {
             added?.let { drink ->
                 AddedNotice(drink, onUndo = {
-                    addedVisible = false
+                    onUndo()
                     vm.undoDrink(drink.entry)
                 })
             }
         }
         BottomBar(
-            tab, onSelect = { tab = it },
+            tab, onSelect = onTab,
             modifier = Modifier
                 .align(Alignment.BottomCenter)
                 .navigationBarsPadding()

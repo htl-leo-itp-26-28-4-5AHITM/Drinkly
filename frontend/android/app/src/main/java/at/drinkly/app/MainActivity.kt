@@ -1,5 +1,6 @@
 package at.drinkly.app
 
+import android.content.Intent
 import android.graphics.Color
 import android.os.Bundle
 import androidx.activity.ComponentActivity
@@ -51,6 +52,18 @@ class MainActivity : ComponentActivity() {
                 DrinklyApp(viewModel)
             }
         }
+        if (savedInstanceState == null) handleSignInCallback(intent)
+    }
+
+    override fun onNewIntent(intent: Intent) {
+        super.onNewIntent(intent)
+        handleSignInCallback(intent)
+    }
+
+    /** The browser sign-in with Google, Apple or Facebook comes back as drinkly://auth?code=... */
+    private fun handleSignInCallback(intent: Intent?) {
+        val uri = intent?.data ?: return
+        if (uri.scheme == "drinkly" && uri.host == "auth") viewModel.finishSso(uri)
     }
 
     override fun onResume() {

@@ -167,7 +167,7 @@ fun TodayScreen(
             }
             Spacer(Modifier.height(24.dp))
             Text(
-                "${greeting(d.now.hour)}, ${d.settings.username}",
+                "${greeting(d.now.hour)}, ${d.account?.name.orEmpty()}",
                 fontSize = 24.sp,
                 fontWeight = FontWeight.SemiBold,
                 color = DrinklyColors.Navy,

@@ -2,15 +2,34 @@ package at.drinkly.app.data
 
 import java.time.Instant
 import java.time.LocalDate
-import kotlin.math.roundToInt
 
-/** One drink as stored by the backend (`DrinkingRecord`). The backend stores litres. */
+/** One drink as stored by the backend. */
 data class DrinkEntry(
-    val id: Int,
+    val id: Long,
     val timestamp: Instant,
-    val liters: Double,
+    val milliliters: Int,
+)
+
+/** How the current session signed in. Name and email can only be changed after signing in with email. */
+enum class SignInMethod(val title: String) { EMAIL("Email"), GOOGLE("Google"), APPLE("Apple"), FACEBOOK("Facebook") }
+
+/** The signed-in user. [name] is null until onboarding asked for it. */
+data class Account(
+    val id: Long,
+    val email: String?,
+    val name: String?,
+    val signInMethod: SignInMethod,
+    val hasPassword: Boolean,
 ) {
-    val milliliters: Int get() = (liters * 1000).roundToInt()
+    val canEditProfile: Boolean get() = signInMethod == SignInMethod.EMAIL
+
+    /** Up to two letters for the avatar. */
+    val initials: String
+        get() {
+            val words = name.orEmpty().split(' ').filter { it.isNotBlank() }
+            return if (words.size > 1) "${words[0].first()}${words[1].first()}".uppercase()
+            else (name ?: email).orEmpty().take(2).uppercase()
+        }
 }
 
 enum class ReminderPlan(val title: String, val intervalHours: Int?) {
@@ -24,7 +43,6 @@ enum class ReminderPlan(val title: String, val intervalHours: Int?) {
 enum class Appearance(val label: String) { SYSTEM("System"), LIGHT("Light"), DARK("Dark") }
 
 data class AppSettings(
-    val username: String = "alice",
     val goalMl: Int = 2000,
     val weightKg: Int = 70,
     // 10.0.2.2 is the host machine as seen from the Android emulator

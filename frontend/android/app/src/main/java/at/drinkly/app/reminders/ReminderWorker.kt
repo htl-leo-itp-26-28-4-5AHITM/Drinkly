@@ -17,6 +17,7 @@ import at.drinkly.app.R
 import at.drinkly.app.data.DrinklyApi
 import at.drinkly.app.data.Hydration
 import at.drinkly.app.data.HydrationStatus
+import at.drinkly.app.data.SessionStore
 import at.drinkly.app.data.SettingsStore
 import java.time.Instant
 import java.time.LocalDate
@@ -27,8 +28,9 @@ class ReminderWorker(context: Context, params: WorkerParameters) : CoroutineWork
     override suspend fun doWork(): Result {
         val store = SettingsStore(applicationContext)
         val settings = store.current
+        val token = SessionStore(applicationContext).token.value ?: return Result.success() // signed out
         val now = LocalDateTime.now()
-        val entries = runCatching { DrinklyApi { settings.backendUrl }.entries(settings.username) }.getOrNull()
+        val entries = runCatching { DrinklyApi({ settings.backendUrl }, { token }).drinks() }.getOrNull()
         val dayStart = Hydration.dayStart(now, settings.wakeHour, settings.startOnWakeUp, store.firstActive.value, entries.orEmpty())
         // Not up yet (or already asleep): stay quiet
         if (now.isBefore(dayStart) || now.hour >= settings.sleepHour) return Result.success()

@@ -35,7 +35,6 @@ class SettingsStore(context: Context) {
         val next = transform(before)
         _settings.value = next
         prefs.edit {
-            putString("username", next.username)
             putInt("goalMl", next.goalMl)
             putInt("weightKg", next.weightKg)
             putString("backendUrl", next.backendUrl)
@@ -64,7 +63,6 @@ class SettingsStore(context: Context) {
     private fun load(): AppSettings {
         val d = AppSettings()
         return AppSettings(
-            username = prefs.getString("username", null) ?: d.username,
             goalMl = prefs.getInt("goalMl", d.goalMl),
             weightKg = prefs.getInt("weightKg", d.weightKg),
             backendUrl = prefs.getString("backendUrl", null) ?: d.backendUrl,
