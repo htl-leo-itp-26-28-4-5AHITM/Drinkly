@@ -8,97 +8,115 @@ struct ProfileView: View {
     var body: some View {
         let settings = model.settings
 
-        ScrollView {
-            VStack(alignment: .leading, spacing: 14) {
-                HStack(spacing: 16) {
-                    Text(model.account?.initials ?? "")
-                        .font(.title2.weight(.semibold))
-                        .foregroundStyle(.white)
-                        .frame(width: 64, height: 64)
-                        .background(Theme.blue, in: Circle())
-                    VStack(alignment: .leading, spacing: 2) {
-                        Text(model.account?.name ?? "").font(.title2.weight(.semibold)).foregroundStyle(Theme.ink)
-                        Text("\(model.streak)-day streak · \(Liters.text(settings.goalMl)) goal").foregroundStyle(Theme.muted)
-                    }
-                }
-
-                Button {
-                    showEditProfile = true
-                } label: {
-                    Label("Edit Profile", systemImage: "person.crop.circle")
-                        .fontWeight(.semibold)
-                        .frame(maxWidth: .infinity)
-                        .padding(.vertical, 6)
-                }
-                .secondaryCapsuleButton()
-
-                Card(title: "Daily goal") {
-                    Text(Liters.text(settings.goalMl))
-                        .font(.title2.weight(.semibold))
-                        .monospacedDigit()
-                        .foregroundStyle(Theme.blue)
-                    Slider(
-                        value: Binding(
-                            get: { Double(model.settings.goalMl) },
-                            set: { model.settings.goalMl = Int($0) }
-                        ),
-                        in: 1000...4000,
-                        step: 50
-                    )
-                    .tint(Theme.blue)
-                    Stepper(value: $model.settings.weightKg, in: 30...200) {
-                        HStack {
-                            Text("Body weight").foregroundStyle(Theme.ink)
-                            Spacer()
-                            Text("\(settings.weightKg) kg").fontWeight(.semibold).foregroundStyle(Theme.ink)
+        ScrollViewReader { proxy in
+            ScrollView {
+                VStack(alignment: .leading, spacing: 14) {
+                    HStack(spacing: 16) {
+                        Text(model.account?.initials ?? "")
+                            .font(.title2.weight(.semibold))
+                            .foregroundStyle(.white)
+                            .frame(width: 64, height: 64)
+                            .background(Theme.blue, in: Circle())
+                        VStack(alignment: .leading, spacing: 2) {
+                            Text(model.account?.name ?? "").font(.title2.weight(.semibold)).foregroundStyle(Theme.ink)
+                            Text("\(model.streak)-day streak · \(Liters.text(settings.goalMl)) goal").foregroundStyle(Theme.muted)
                         }
                     }
-                    let suggested = Hydration.suggestedGoal(weightKg: settings.weightKg)
-                    HStack {
-                        Text("Suggested: \(Liters.text(suggested))").font(.footnote).foregroundStyle(Theme.muted)
-                        Spacer()
-                        Button("Use as goal") {
-                            model.settings.goalMl = min(max(suggested, 1000), 4000)
-                        }
-                        .disabled(suggested == settings.goalMl)
+
+                    Button {
+                        showEditProfile = true
+                    } label: {
+                        Label("Edit Profile", systemImage: "person.crop.circle")
+                            .fontWeight(.semibold)
+                            .frame(maxWidth: .infinity)
+                            .padding(.vertical, 6)
+                    }
+                    .secondaryCapsuleButton()
+
+                    Card(title: "Daily goal") {
+                        Text(Liters.text(settings.goalMl))
+                            .font(.title2.weight(.semibold))
+                            .monospacedDigit()
+                            .foregroundStyle(Theme.blue)
+                        Slider(
+                            value: Binding(
+                                get: { Double(model.settings.goalMl) },
+                                set: { model.settings.goalMl = Int($0) }
+                            ),
+                            in: 1000...4000,
+                            step: 50
+                        )
                         .tint(Theme.blue)
+                        Stepper(value: $model.settings.weightKg, in: 30...200) {
+                            HStack {
+                                Text("Body weight").foregroundStyle(Theme.ink)
+                                Spacer()
+                                Text("\(settings.weightKg) kg").fontWeight(.semibold).foregroundStyle(Theme.ink)
+                            }
+                        }
+                        let suggested = Hydration.suggestedGoal(weightKg: settings.weightKg)
+                        HStack {
+                            Text("Suggested: \(Liters.text(suggested))").font(.footnote).foregroundStyle(Theme.muted)
+                            Spacer()
+                            Button("Use as goal") {
+                                model.settings.goalMl = min(max(suggested, 1000), 4000)
+                            }
+                            .disabled(suggested == settings.goalMl)
+                            .tint(Theme.blue)
+                        }
+                    }
+
+                    Card(title: "Goal over time") {
+                        GoalHistoryChart(history: model.goalHistory, current: settings.goalMl, today: model.now)
+                    }
+
+                    BottleCards()
+                    .id(Self.bottleAnchor)
+
+                    Card(title: "Appearance") {
+                        Picker("Appearance", selection: $model.settings.appearance) {
+                            ForEach(Appearance.allCases) { Text($0.title).tag($0) }
+                        }
+                        .pickerStyle(.segmented)
+                    }
+
+                    DeveloperSettingsCard {
+                        Text("Server").fontWeight(.semibold).foregroundStyle(Theme.ink)
+                        CommitTextField(value: settings.backendUrl, isURL: true) { model.settings.backendUrl = $0 }
+                        HStack(spacing: 8) {
+                            Circle().fill(serverColor).frame(width: 8, height: 8)
+                            Text(serverText).font(.footnote).foregroundStyle(Theme.muted)
+                        }
                     }
                 }
+                .padding(.horizontal, 20)
+                .padding(.top, 16)
+                .padding(.bottom, 16)
 
-                Card(title: "Goal over time") {
-                    GoalHistoryChart(history: model.goalHistory, current: settings.goalMl, today: model.now)
-                }
-
-                BottleCards()
-
-                Card(title: "Appearance") {
-                    Picker("Appearance", selection: $model.settings.appearance) {
-                        ForEach(Appearance.allCases) { Text($0.title).tag($0) }
-                    }
-                    .pickerStyle(.segmented)
-                }
-
-                DeveloperSettingsCard {
-                    Text("Server").fontWeight(.semibold).foregroundStyle(Theme.ink)
-                    CommitTextField(value: settings.backendUrl, isURL: true) { model.settings.backendUrl = $0 }
-                    HStack(spacing: 8) {
-                        Circle().fill(serverColor).frame(width: 8, height: 8)
-                        Text(serverText).font(.footnote).foregroundStyle(Theme.muted)
-                    }
-                }
+                Button("Log out", role: .destructive) { model.logout() }
+                    .fontWeight(.semibold)
+                    .tint(Theme.red)
+                    .padding(.bottom, 24)
             }
-            .padding(.horizontal, 20)
-            .padding(.top, 16)
-            .padding(.bottom, 16)
-
-            Button("Log out", role: .destructive) { model.logout() }
-                .fontWeight(.semibold)
-                .tint(Theme.red)
-                .padding(.bottom, 24)
+            .onAppear { showBottleIfAsked(proxy) }
+            .onChange(of: model.showBottleRequest) { showBottleIfAsked(proxy) }
         }
         .scrollDismissesKeyboard(.interactively)
         .sheet(isPresented: $showEditProfile) {
             EditProfileView()
+        }
+    }
+
+    private static let bottleAnchor = "bottle"
+
+    /// Today's bottle pill asks to show the bottle; scrolls there once Profile is on screen.
+    private func showBottleIfAsked(_ proxy: ScrollViewProxy) {
+        guard model.showBottleRequest != nil else { return }
+        model.showBottleRequest = nil
+        Task {
+            // Right after switching tabs the layout isn't done yet
+            try? await Task.sleep(for: .milliseconds(80))
+            withAnimation(.smooth) { proxy.scrollTo(Self.bottleAnchor, anchor: .top) }
         }
     }
 

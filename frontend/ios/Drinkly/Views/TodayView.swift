@@ -153,7 +153,7 @@ private struct BottlePill: View {
 
     var body: some View {
         let connected = model.bottle.link == .connected
-        Button { model.tab = .profile } label: {
+        Button { model.showBottle() } label: {
             HStack(spacing: 6) {
                 Image(systemName: "waterbottle.fill")
                     .foregroundStyle(Theme.navy)

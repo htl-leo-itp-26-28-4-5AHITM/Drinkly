@@ -249,6 +249,8 @@ private fun MainTabs(
     addedVisible: Boolean,
     onUndo: () -> Unit,
 ) {
+    // Today's bottle pill opens Profile scrolled to the bottle
+    var showBottle by remember { mutableStateOf(false) }
     Box(Modifier.fillMaxSize()) {
         Crossfade(targetState = tab, label = "tab") { current ->
             when (current) {
@@ -256,7 +258,10 @@ private fun MainTabs(
                     dashboard,
                     onAdd = vm::addDrink,
                     onRefresh = vm::refresh,
-                    onBottle = { onTab(Tab.PROFILE) },
+                    onBottle = {
+                        showBottle = true
+                        onTab(Tab.PROFILE)
+                    },
                     playIntro = introPending,
                     onIntroPlayed = onIntroPlayed,
                 )
@@ -274,6 +279,8 @@ private fun MainTabs(
                     onSaveProfile = vm::updateProfile,
                     onChangePassword = vm::changePassword,
                     onLogout = vm::logout,
+                    showBottle = showBottle,
+                    onBottleShown = { showBottle = false },
                 )
             }
         }

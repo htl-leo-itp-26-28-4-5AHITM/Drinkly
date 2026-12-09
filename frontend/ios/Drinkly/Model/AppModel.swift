@@ -23,6 +23,13 @@ final class AppModel: ObservableObject {
     private var bottleNicknames = BottleNicknames.load()
     /// The selected tab, so other screens can switch to one (Today's bottle pill opens Profile).
     @Published var tab = Tab.today
+    /// Set by Today's bottle pill; Profile then scrolls to the bottle and clears it.
+    @Published var showBottleRequest: UUID?
+
+    func showBottle() {
+        showBottleRequest = UUID()
+        tab = .profile
+    }
     @Published private(set) var now = Date.now
     @Published var toast: String?
     /// Success or failure of signing in and the like, shown at the top.
