@@ -153,7 +153,7 @@ private struct BottlePill: View {
 
     var body: some View {
         let connected = model.bottle.link == .connected
-        Button { model.tab = .bottle } label: {
+        Button { model.tab = .profile } label: {
             HStack(spacing: 6) {
                 Image(systemName: "waterbottle.fill")
                     .foregroundStyle(Theme.navy)
@@ -171,7 +171,7 @@ private struct BottlePill: View {
         }
         .buttonStyle(.pressable)
         .accessibilityLabel("\(model.bottle.name): \(text)")
-        .accessibilityHint("Opens the Bottle tab")
+        .accessibilityHint("Opens the bottle in Profile")
     }
 }
 

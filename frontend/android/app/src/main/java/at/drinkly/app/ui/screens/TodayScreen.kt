@@ -320,7 +320,7 @@ private fun StreakChip(streak: Int) {
     }
 }
 
-/** The bottle's connection and battery in one pill; tap to open the Bottle tab. */
+/** The bottle's connection and battery in one pill; tap to open the bottle in Profile. */
 @Composable
 private fun BottlePill(bottle: BottleState, onClick: () -> Unit) {
     val connected = bottle.link == BottleLink.CONNECTED
@@ -337,7 +337,7 @@ private fun BottlePill(bottle: BottleState, onClick: () -> Unit) {
             .background(DrinklyColors.Card)
             .padding(horizontal = 12.dp, vertical = 9.dp)
             .clearAndSetSemantics {
-                contentDescription = "${bottle.name}: $text, tap to open the Bottle tab"
+                contentDescription = "${bottle.name}: $text, tap to open the bottle in Profile"
             },
         verticalAlignment = Alignment.CenterVertically,
         horizontalArrangement = Arrangement.spacedBy(6.dp),

@@ -1,18 +1,14 @@
 import SwiftUI
 
-/// Everything about the bottle: its state, connecting, finding it, and choosing it among the bottles in range.
-struct BottleView: View {
+/// Everything about the bottle, shown in Profile: its state, connecting, finding it, and choosing it among
+/// the bottles in range.
+struct BottleCards: View {
     @EnvironmentObject private var model: AppModel
 
     var body: some View {
-        ScrollView {
-            VStack(alignment: .leading, spacing: 14) {
-                statusCard
-                nearbyCard
-            }
-            .padding(.horizontal, 20)
-            .padding(.top, 16)
-            .padding(.bottom, 16)
+        VStack(alignment: .leading, spacing: 14) {
+            statusCard
+            nearbyCard
         }
         .onAppear { model.setBottleDiscovery(true) }
         .onDisappear { model.setBottleDiscovery(false) }
@@ -25,7 +21,7 @@ struct BottleView: View {
     private var statusCard: some View {
         let bottle = model.bottle
         let connected = bottle.link == .connected
-        return Card {
+        return Card(title: "Bottle") {
             HStack(spacing: 18) {
                 BottleIllustration(dimmed: !connected)
                     .frame(width: 40, height: 100)

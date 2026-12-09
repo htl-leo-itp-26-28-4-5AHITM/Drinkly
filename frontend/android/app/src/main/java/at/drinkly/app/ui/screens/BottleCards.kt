@@ -7,18 +7,13 @@ import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.Column
 import androidx.compose.foundation.layout.Row
 import androidx.compose.foundation.layout.Spacer
-import androidx.compose.foundation.layout.fillMaxSize
 import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.height
-import androidx.compose.foundation.layout.navigationBarsPadding
 import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.size
-import androidx.compose.foundation.layout.statusBarsPadding
 import androidx.compose.foundation.layout.width
-import androidx.compose.foundation.rememberScrollState
 import androidx.compose.foundation.shape.CircleShape
 import androidx.compose.foundation.shape.RoundedCornerShape
-import androidx.compose.foundation.verticalScroll
 import androidx.compose.material.icons.Icons
 import androidx.compose.material.icons.automirrored.rounded.VolumeUp
 import androidx.compose.material.icons.rounded.CheckCircle
@@ -52,9 +47,12 @@ import java.time.Instant
 
 private enum class RowState { OTHER, CONNECTING, CONNECTED }
 
-/** Everything about the bottle: its state, connecting, finding it, and choosing it among the bottles in range. */
+/**
+ * Everything about the bottle, shown in Profile: its state, connecting, finding it, and choosing it among
+ * the bottles in range.
+ */
 @Composable
-fun BottleScreen(
+fun BottleCards(
     d: Dashboard,
     onToggle: () -> Unit,
     onChoose: (NearbyBottle) -> Unit,
@@ -64,22 +62,13 @@ fun BottleScreen(
     /** Only for a bottle over Bluetooth. */
     onRingBottle: (() -> Unit)?,
 ) {
-    // While this tab is open, the app keeps listing the bottles in range
+    // While Profile is open, the app keeps listing the bottles in range
     DisposableEffect(Unit) {
         onDiscovering(true)
         onDispose { onDiscovering(false) }
     }
 
-    Column(
-        Modifier
-            .fillMaxSize()
-            .verticalScroll(rememberScrollState())
-            .statusBarsPadding()
-            .navigationBarsPadding()
-            .padding(horizontal = 20.dp)
-            .padding(top = 16.dp, bottom = 110.dp),
-        verticalArrangement = Arrangement.spacedBy(14.dp),
-    ) {
+    Column(verticalArrangement = Arrangement.spacedBy(14.dp)) {
         StatusCard(d, onToggle, onSimulateSip, onRingBottle)
         NearbyCard(d, onChoose)
     }
@@ -97,7 +86,7 @@ private fun StatusCard(d: Dashboard, onToggle: () -> Unit, onSimulateSip: ((Int)
         BottleLink.CONNECTING -> if (bottle.needsChoice) "Choose your bottle below" else "Looking for your bottle…"
         BottleLink.DISCONNECTED -> "Not connected"
     }
-    SectionCard {
+    SectionCard("Bottle") {
         Row(verticalAlignment = Alignment.CenterVertically) {
             BottleIllustration(Modifier.size(width = 40.dp, height = 100.dp), dimmed = !connected)
             Spacer(Modifier.width(18.dp))

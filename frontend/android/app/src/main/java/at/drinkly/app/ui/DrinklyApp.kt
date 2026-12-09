@@ -74,12 +74,10 @@ import at.drinkly.app.data.SignInMethod
 import at.drinkly.app.data.liters
 import at.drinkly.app.ui.screens.ActivityScreen
 import at.drinkly.app.ui.screens.AuthScreen
-import at.drinkly.app.ui.screens.BottleScreen
 import at.drinkly.app.ui.screens.NameOnboardingScreen
 import at.drinkly.app.ui.screens.ProfileScreen
 import at.drinkly.app.ui.screens.RemindersScreen
 import at.drinkly.app.ui.screens.TodayScreen
-import at.drinkly.app.ui.components.BottleIcon
 import at.drinkly.app.ui.components.pressScale
 import at.drinkly.app.ui.theme.DrinklyColors
 import kotlinx.coroutines.delay
@@ -89,7 +87,6 @@ import kotlinx.coroutines.launch
 enum class Tab(val label: String, val icon: ImageVector) {
     TODAY("Today", Icons.Rounded.WaterDrop),
     ACTIVITY("Activity", Icons.Rounded.BarChart),
-    BOTTLE("Bottle", BottleIcon),
     REMINDERS("Reminders", Icons.Rounded.NotificationsActive),
     PROFILE("Profile", Icons.Rounded.Person),
 }
@@ -251,23 +248,20 @@ private fun MainTabs(
                     dashboard,
                     onAdd = vm::addDrink,
                     onRefresh = vm::refresh,
-                    onBottle = { onTab(Tab.BOTTLE) },
+                    onBottle = { onTab(Tab.PROFILE) },
                     playIntro = introPending,
                     onIntroPlayed = onIntroPlayed,
                 )
                 Tab.ACTIVITY -> ActivityScreen(dashboard, onDelete = vm::deleteDrink)
-                Tab.BOTTLE -> BottleScreen(
-                    dashboard,
-                    onToggle = toggleBottle,
-                    onChoose = vm::chooseBottle,
-                    onDiscovering = vm::setBottleDiscovery,
-                    onSimulateSip = if (vm.canSimulateSips) vm::simulateSip else null,
-                    onRingBottle = if (vm.canRingBottle) vm::ringBottle else null,
-                )
                 Tab.REMINDERS -> RemindersScreen(dashboard, onUpdate = vm::updateSettings, onTest = vm::sendTestReminder)
                 Tab.PROFILE -> ProfileScreen(
                     dashboard,
                     onUpdate = vm::updateSettings,
+                    onToggleBottle = toggleBottle,
+                    onChooseBottle = vm::chooseBottle,
+                    onBottleDiscovery = vm::setBottleDiscovery,
+                    onSimulateSip = if (vm.canSimulateSips) vm::simulateSip else null,
+                    onRingBottle = if (vm.canRingBottle) vm::ringBottle else null,
                     onSaveProfile = vm::updateProfile,
                     onChangePassword = vm::changePassword,
                     onLogout = vm::logout,
@@ -373,14 +367,11 @@ private fun BottomBar(selected: Tab, onSelect: (Tab) -> Unit, modifier: Modifier
                     .clip(RoundedCornerShape(26.dp))
                     .background(if (isSelected) DrinklyColors.Sky else Color.Transparent)
                     .selectable(isSelected, interactionSource = source, indication = ripple(), role = Role.Tab, onClick = { onSelect(tab) })
-                    .padding(vertical = 8.dp),
+                    .padding(vertical = 13.dp),
                 horizontalAlignment = Alignment.CenterHorizontally,
             ) {
-                Icon(tab.icon, contentDescription = null, tint = color, modifier = Modifier.size(24.dp))
-                Text(
-                    tab.label, fontSize = 11.sp, color = color, maxLines = 1,
-                    fontWeight = if (isSelected) FontWeight.SemiBold else FontWeight.Normal,
-                )
+                // Icons only; TalkBack still reads the name
+                Icon(tab.icon, contentDescription = tab.label, tint = color, modifier = Modifier.size(26.dp))
             }
         }
     }

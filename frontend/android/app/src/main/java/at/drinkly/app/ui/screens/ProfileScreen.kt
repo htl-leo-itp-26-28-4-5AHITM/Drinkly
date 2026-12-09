@@ -51,6 +51,7 @@ import androidx.compose.ui.text.style.TextAlign
 import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
 import at.drinkly.app.data.liters
+import at.drinkly.app.bottle.NearbyBottle
 import at.drinkly.app.data.AppSettings
 import at.drinkly.app.data.Appearance
 import at.drinkly.app.data.Hydration
@@ -69,6 +70,13 @@ import kotlin.math.roundToInt
 fun ProfileScreen(
     d: Dashboard,
     onUpdate: ((AppSettings) -> AppSettings) -> Unit,
+    onToggleBottle: () -> Unit,
+    onChooseBottle: (NearbyBottle) -> Unit,
+    onBottleDiscovery: (Boolean) -> Unit,
+    /** Only for the simulated bottle. */
+    onSimulateSip: ((Int) -> Unit)?,
+    /** Only for a bottle over Bluetooth. */
+    onRingBottle: (() -> Unit)?,
     onSaveProfile: suspend (name: String?, email: String?) -> Unit,
     onChangePassword: suspend (current: String, new: String) -> Unit,
     onLogout: () -> Unit,
@@ -139,6 +147,8 @@ fun ProfileScreen(
         SectionCard("Goal over time") {
             GoalHistoryChart(d, Modifier.fillMaxWidth().height(130.dp))
         }
+
+        BottleCards(d, onToggleBottle, onChooseBottle, onBottleDiscovery, onSimulateSip, onRingBottle)
 
         SectionCard("Appearance") {
             PillPicker(Appearance.entries, s.appearance, { it.label }) { appearance -> onUpdate { it.copy(appearance = appearance) } }

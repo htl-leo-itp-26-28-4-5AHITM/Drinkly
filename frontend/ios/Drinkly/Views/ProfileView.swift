@@ -69,6 +69,8 @@ struct ProfileView: View {
                     GoalHistoryChart(history: model.goalHistory, current: settings.goalMl, today: model.now)
                 }
 
+                BottleCards()
+
                 Card(title: "Appearance") {
                     Picker("Appearance", selection: $model.settings.appearance) {
                         ForEach(Appearance.allCases) { Text($0.title).tag($0) }

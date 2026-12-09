@@ -18,7 +18,7 @@ final class AppModel: ObservableObject {
     @Published private(set) var isLive = false
     @Published private(set) var errorMessage: String?
     @Published private(set) var bottle = BottleState()
-    /// The selected tab, so other screens can switch to one (Today's bottle pill opens the Bottle tab).
+    /// The selected tab, so other screens can switch to one (Today's bottle pill opens Profile).
     @Published var tab = Tab.today
     @Published private(set) var now = Date.now
     @Published var toast: String?

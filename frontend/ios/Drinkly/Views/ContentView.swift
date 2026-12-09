@@ -1,13 +1,12 @@
 import SwiftUI
 
 enum Tab: CaseIterable {
-    case today, activity, bottle, reminders, profile
+    case today, activity, reminders, profile
 
     var title: String {
         switch self {
         case .today: "Today"
         case .activity: "Activity"
-        case .bottle: "Bottle"
         case .reminders: "Reminders"
         case .profile: "Profile"
         }
@@ -17,7 +16,6 @@ enum Tab: CaseIterable {
         switch self {
         case .today: "drop.fill"
         case .activity: "chart.bar.fill"
-        case .bottle: "waterbottle.fill"
         case .reminders: "bell.badge.fill"
         case .profile: "person.fill"
         }
@@ -85,7 +83,8 @@ private struct MainTabs: View {
                 page(tab)
                     .frame(maxWidth: .infinity, maxHeight: .infinity)
                     .background(Theme.sky.ignoresSafeArea())
-                    .tabItem { Label(tab.title, systemImage: tab.symbol) }
+                    // Icons only; VoiceOver still reads the name
+                    .tabItem { Image(systemName: tab.symbol).accessibilityLabel(tab.title) }
                     .tag(tab)
             }
         }
@@ -104,7 +103,6 @@ private struct MainTabs: View {
         switch tab {
         case .today: TodayView()
         case .activity: ActivityView()
-        case .bottle: BottleView()
         case .reminders: RemindersView()
         case .profile: ProfileView()
         }
