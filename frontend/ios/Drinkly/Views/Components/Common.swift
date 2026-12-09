@@ -104,7 +104,7 @@ struct CommitTextField: View {
     }
 }
 
-/// A text or password field with an icon in front, on the light page color.
+/// A text or password field with an icon in front, on the light page color, and an optional small hint under it.
 struct InputField: View {
     let placeholder: String
     @Binding var text: String
@@ -113,8 +113,21 @@ struct InputField: View {
     var contentType: UITextContentType?
     var keyboard = UIKeyboardType.default
     var capitalization = TextInputAutocapitalization.never
+    var hint: String?
 
     var body: some View {
+        VStack(alignment: .leading, spacing: 5) {
+            field
+            if let hint {
+                Text(hint)
+                    .font(.caption)
+                    .foregroundStyle(Theme.muted)
+                    .padding(.leading, 14)
+            }
+        }
+    }
+
+    private var field: some View {
         HStack(spacing: 10) {
             Image(systemName: icon)
                 .foregroundStyle(Theme.muted)

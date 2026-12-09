@@ -5,6 +5,7 @@ import androidx.compose.animation.AnimatedVisibility
 import androidx.compose.animation.fadeIn
 import androidx.compose.animation.fadeOut
 import androidx.compose.animation.togetherWith
+import androidx.compose.foundation.Image
 import androidx.compose.foundation.background
 import androidx.compose.foundation.border
 import androidx.compose.foundation.clickable
@@ -55,14 +56,13 @@ import androidx.compose.ui.draw.clip
 import androidx.compose.ui.draw.shadow
 import androidx.compose.ui.focus.FocusRequester
 import androidx.compose.ui.focus.focusRequester
-import androidx.compose.ui.graphics.Brush
 import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.platform.LocalFocusManager
+import androidx.compose.ui.res.painterResource
 import androidx.compose.ui.semantics.Role
 import androidx.compose.ui.semantics.heading
 import androidx.compose.ui.semantics.semantics
 import androidx.compose.ui.text.SpanStyle
-import androidx.compose.ui.text.TextStyle
 import androidx.compose.ui.text.buildAnnotatedString
 import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.text.input.ImeAction
@@ -71,6 +71,7 @@ import androidx.compose.ui.text.style.TextAlign
 import androidx.compose.ui.text.withStyle
 import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
+import at.drinkly.app.R
 import at.drinkly.app.data.DrinklyApi
 import at.drinkly.app.data.HydrationStatus
 import at.drinkly.app.data.SignInMethod
@@ -287,8 +288,9 @@ private fun EmailForm(
             onImeAction = { passwordFocus.requestFocus() },
         )
         InputField(
-            password, onPassword, if (login) "Password" else "Password (at least 8 characters)", Icons.Rounded.Lock,
+            password, onPassword, "Password", Icons.Rounded.Lock,
             modifier = Modifier.focusRequester(passwordFocus),
+            supportingText = if (login) null else "At least 8 characters",
             password = true,
             imeAction = ImeAction.Go,
             onImeAction = onSubmit,
@@ -333,27 +335,14 @@ private fun ProviderButton(provider: SignInMethod, enabled: Boolean, onClick: ()
     }
 }
 
-/** A simple stand-in for each provider's logo. */
+/** The provider's logo; Apple's is tinted with the text color, so it shows in dark mode. */
 @Composable
 private fun ProviderMark(provider: SignInMethod) {
     val mark = Modifier.size(22.dp)
     when (provider) {
-        SignInMethod.GOOGLE -> Text(
-            "G",
-            fontSize = 20.sp,
-            fontWeight = FontWeight.Bold,
-            style = TextStyle(
-                brush = Brush.sweepGradient(
-                    listOf(Color(0xFFEA4335), Color(0xFFFBBC05), Color(0xFF34A853), Color(0xFF4285F4), Color(0xFFEA4335)),
-                ),
-            ),
-        )
-        SignInMethod.APPLE -> Box(mark.clip(CircleShape).background(DrinklyColors.Ink), contentAlignment = Alignment.Center) {
-            Text("A", fontSize = 13.sp, fontWeight = FontWeight.Bold, color = DrinklyColors.Card)
-        }
-        SignInMethod.FACEBOOK -> Box(mark.clip(CircleShape).background(Color(0xFF1877F2)), contentAlignment = Alignment.Center) {
-            Text("f", fontSize = 16.sp, fontWeight = FontWeight.Bold, color = Color.White)
-        }
+        SignInMethod.GOOGLE -> Image(painterResource(R.drawable.ic_google), contentDescription = null, modifier = mark)
+        SignInMethod.APPLE -> Icon(painterResource(R.drawable.ic_apple), contentDescription = null, tint = DrinklyColors.Ink, modifier = mark)
+        SignInMethod.FACEBOOK -> Image(painterResource(R.drawable.ic_facebook), contentDescription = null, modifier = mark)
         SignInMethod.EMAIL -> Icon(Icons.Rounded.Email, contentDescription = null, tint = DrinklyColors.Blue, modifier = mark)
     }
 }

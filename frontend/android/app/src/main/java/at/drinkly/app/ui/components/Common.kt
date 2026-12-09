@@ -149,7 +149,7 @@ fun CommitTextField(
     )
 }
 
-/** A text or password field with an icon in front. */
+/** A text or password field with an icon in front and an optional small hint under it. */
 @Composable
 fun InputField(
     value: String,
@@ -162,11 +162,13 @@ fun InputField(
     capitalization: KeyboardCapitalization = KeyboardCapitalization.None,
     imeAction: ImeAction = ImeAction.Next,
     onImeAction: () -> Unit = {},
+    supportingText: String? = null,
 ) {
     OutlinedTextField(
         value = value,
         onValueChange = onValueChange,
         label = { Text(label) },
+        supportingText = supportingText?.let { { Text(it, color = DrinklyColors.Muted) } },
         leadingIcon = { Icon(icon, contentDescription = null, tint = DrinklyColors.Muted) },
         singleLine = true,
         shape = RoundedCornerShape(14.dp),

@@ -124,8 +124,8 @@ struct EditProfileView: View {
     private var passwordForm: some View {
         InputField(placeholder: "Current password", text: $currentPassword, icon: "lock.fill",
                    secure: true, contentType: .password)
-        InputField(placeholder: "New password (at least 8 characters)", text: $newPassword, icon: "lock.rotation",
-                   secure: true, contentType: .newPassword)
+        InputField(placeholder: "New password", text: $newPassword, icon: "lock.rotation",
+                   secure: true, contentType: .newPassword, hint: "At least 8 characters")
         status(passwordState, saved: "Password changed. Other devices were signed out.")
         Button(action: changePassword) {
             progressLabel("Change password", busy: passwordState == .saving)

@@ -144,9 +144,9 @@ struct AuthView: View {
                 .focused($focus, equals: .email)
                 .submitLabel(.next)
                 .onSubmit { focus = .password }
-            InputField(placeholder: mode == .register ? "Password (at least 8 characters)" : "Password",
-                       text: $password, icon: "lock.fill", secure: true,
-                       contentType: mode == .register ? .newPassword : .password)
+            InputField(placeholder: "Password", text: $password, icon: "lock.fill", secure: true,
+                       contentType: mode == .register ? .newPassword : .password,
+                       hint: mode == .register ? "At least 8 characters" : nil)
                 .focused($focus, equals: .password)
                 .submitLabel(.go)
                 .onSubmit(submitEmail)
@@ -235,30 +235,20 @@ private struct ProviderButton: View {
     }
 }
 
-/// A simple stand-in for each provider's logo.
+/// The provider's logo; Apple's comes from SF Symbols, so it follows the text color in dark mode.
 private struct ProviderMark: View {
     let provider: SignInMethod
 
     var body: some View {
         switch provider {
         case .google:
-            Text("G")
-                .font(.system(size: 20, weight: .bold, design: .rounded))
-                .foregroundStyle(AngularGradient(
-                    colors: [Color(hex: 0xEA4335), Color(hex: 0xFBBC05), Color(hex: 0x34A853),
-                             Color(hex: 0x4285F4), Color(hex: 0xEA4335)],
-                    center: .center
-                ))
+            Image("GoogleLogo").resizable().scaledToFit()
         case .apple:
             Image(systemName: "apple.logo")
-                .font(.system(size: 19, weight: .medium))
+                .font(.system(size: 20, weight: .medium))
                 .foregroundStyle(Theme.ink)
         case .facebook:
-            Text("f")
-                .font(.system(size: 17, weight: .bold))
-                .foregroundStyle(.white)
-                .frame(width: 22, height: 22)
-                .background(Color(hex: 0x1877F2), in: Circle())
+            Image("FacebookLogo").resizable().scaledToFit()
         case .email:
             Image(systemName: "envelope.fill").foregroundStyle(Theme.blue)
         }

@@ -160,7 +160,10 @@ private fun PasswordForm(onChange: suspend (String, String) -> Unit) {
 
     Column(verticalArrangement = Arrangement.spacedBy(10.dp)) {
         InputField(current, { current = it }, "Current password", Icons.Rounded.Lock, password = true)
-        InputField(new, { new = it }, "New password (at least 8 characters)", Icons.Rounded.Key, password = true, imeAction = ImeAction.Done)
+        InputField(
+            new, { new = it }, "New password", Icons.Rounded.Key,
+            password = true, imeAction = ImeAction.Done, supportingText = "At least 8 characters",
+        )
         Status(state, saved = "Password changed. Other devices were signed out.")
         Button(
             onClick = {
