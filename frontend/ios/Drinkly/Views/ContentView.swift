@@ -22,7 +22,45 @@ enum Tab: CaseIterable {
     }
 }
 
+/// Signed out: the account card. Signed up but not named yet: onboarding. Otherwise the tabs.
 struct ContentView: View {
+    private enum Stage { case signedOut, naming, ready }
+
+    @EnvironmentObject private var model: AppModel
+
+    private var stage: Stage {
+        guard let account = model.account else { return .signedOut }
+        return account.name == nil ? .naming : .ready
+    }
+
+    var body: some View {
+        ZStack {
+            switch stage {
+            case .signedOut: AuthView().transition(.opacity)
+            case .naming: NameOnboardingView().transition(.opacity)
+            case .ready: MainTabs().transition(.opacity)
+            }
+        }
+        .animation(.smooth(duration: 0.4), value: stage)
+        .overlay(alignment: .bottom) {
+            if let toast = model.toast {
+                Label {
+                    Text(toast).foregroundStyle(Theme.ink)
+                } icon: {
+                    Image(systemName: "drop.fill").foregroundStyle(Theme.blue)
+                }
+                .font(.subheadline.weight(.semibold))
+                .padding(.horizontal, 16)
+                .padding(.vertical, 11)
+                .glassSurface(in: Capsule())
+                .padding(.bottom, 64) // above the tab bar
+                .transition(.move(edge: .bottom).combined(with: .opacity))
+            }
+        }
+    }
+}
+
+private struct MainTabs: View {
     @EnvironmentObject private var model: AppModel
     @State private var tab = Tab.today
 
@@ -43,21 +81,6 @@ struct ContentView: View {
                 AddedNotice(drink: added) { model.undo(added) }
                     .padding(.top, 8)
                     .transition(.move(edge: .top).combined(with: .opacity))
-            }
-        }
-        .overlay(alignment: .bottom) {
-            if let toast = model.toast {
-                Label {
-                    Text(toast).foregroundStyle(Theme.ink)
-                } icon: {
-                    Image(systemName: "drop.fill").foregroundStyle(Theme.blue)
-                }
-                .font(.subheadline.weight(.semibold))
-                .padding(.horizontal, 16)
-                .padding(.vertical, 11)
-                .glassSurface(in: Capsule())
-                .padding(.bottom, 64) // above the tab bar
-                .transition(.move(edge: .bottom).combined(with: .opacity))
             }
         }
     }

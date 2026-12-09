@@ -1,13 +1,19 @@
 import Foundation
 import SwiftUI
 
-/// App state shared by all screens: settings, drinks from the backend and the bottle.
+/// App state shared by all screens: the account, settings, drinks from the backend and the bottle.
 @MainActor
 final class AppModel: ObservableObject {
 
     @Published var settings: AppSettings {
         didSet { settingsChanged(from: oldValue) }
     }
+    /// The signed-in user; nil when signed out.
+    @Published private(set) var account: Account? {
+        didSet { saveAccount() }
+    }
+    /// The name a sign-on provider knows, to prefill onboarding.
+    @Published private(set) var suggestedName: String?
     @Published private(set) var entries: [DrinkEntry] = []
     @Published private(set) var isLive = false
     @Published private(set) var errorMessage: String?
@@ -40,6 +46,13 @@ final class AppModel: ObservableObject {
     private static let goalHistoryKey = "goalHistory"
     private static let firstActiveKey = "firstActive"
     private static let batteryWarnedKey = "batteryWarned"
+    private static let accountKey = "account"
+    private static let tokenKey = "sessionToken"
+
+    /// The session token, kept in the Keychain.
+    private var token: String? {
+        didSet { Keychain.save(token, for: Self.tokenKey) }
+    }
 
     init() {
         if let data = UserDefaults.standard.data(forKey: Self.settingsKey),
@@ -56,6 +69,14 @@ final class AppModel: ObservableObject {
             goalHistory = [GoalChange(day: Hydration.sinceAlways, goalMl: settings.goalMl)]
         }
         firstActive = defaults.object(forKey: Self.firstActiveKey) as? Date
+        if let token = Keychain.read(Self.tokenKey), let data = defaults.data(forKey: Self.accountKey),
+           let saved = try? JSONDecoder().decode(Account.self, from: data) {
+            self.token = token
+            account = saved
+        } else {
+            // A token without its account is of no use (observers don't run in init, so remove it here)
+            Keychain.save(nil, for: Self.tokenKey)
+        }
         markActive()
 
         bottleConnection.onStateChange = { [weak self] state in
@@ -81,7 +102,7 @@ final class AppModel: ObservableObject {
 
     // MARK: Derived values
 
-    private var api: DrinklyAPI { DrinklyAPI(baseUrl: settings.backendUrl) }
+    private var api: DrinklyAPI { DrinklyAPI(baseUrl: settings.backendUrl, token: token) }
     var totals: [Date: Int] { Hydration.dailyTotals(entries) }
     var todayMl: Int { totals[Calendar.current.startOfDay(for: now)] ?? 0 }
     /// Share of the goal, may go above 1.
@@ -111,7 +132,10 @@ final class AppModel: ObservableObject {
     func refresh() {
         now = .now
         markActive()
-        Task { await load() }
+        Task {
+            await load()
+            await refreshAccount()
+        }
     }
 
     /// Called when the app comes back to the foreground.
@@ -120,9 +144,10 @@ final class AppModel: ObservableObject {
     }
 
     func addDrink(milliliters: Int, at takenAt: Date? = nil, fromBottle: Bool = false) {
+        guard isSignedIn else { return }
         Task {
             do {
-                let entry = try await api.add(username: settings.username, milliliters: milliliters, at: takenAt)
+                let entry = try await api.add(milliliters: milliliters, at: takenAt)
                 await load()
                 showAdded(AddedDrink(entry: entry, fromBottle: fromBottle))
             } catch {
@@ -181,7 +206,91 @@ final class AppModel: ObservableObject {
         Task { await ReminderScheduler.sendTest(todayMl: todayMl, goalMl: settings.goalMl) }
     }
 
+    // MARK: Account
+
+    var isSignedIn: Bool { account != nil }
+
+    func register(email: String, password: String) async throws {
+        signedIn(try await api.register(email: email, password: password))
+    }
+
+    func login(email: String, password: String) async throws {
+        signedIn(try await api.login(email: email, password: password))
+    }
+
+    /// Where the browser starts a sign-in with Google, Apple or Facebook.
+    func ssoStartURL(_ provider: SignInMethod) throws -> URL {
+        try api.ssoStartURL(provider)
+    }
+
+    /// Finishes a sign-in in the browser; `url` is `drinkly://auth?code=…` or `?error=…`.
+    func finishSso(_ url: URL) async throws {
+        let items = URLComponents(url: url, resolvingAgainstBaseURL: false)?.queryItems ?? []
+        if let error = items.first(where: { $0.name == "error" })?.value {
+            if error == "cancelled" { return }
+            throw DrinklyAPI.ServerError(message: error)
+        }
+        guard let code = items.first(where: { $0.name == "code" })?.value else {
+            throw DrinklyAPI.ServerError(message: "Signing in didn't work. Please try again.")
+        }
+        signedIn(try await api.exchange(code: code))
+    }
+
+    func setName(_ name: String) async throws {
+        account = try await api.updateProfile(name: name)
+        suggestedName = nil
+    }
+
+    /// Leaves out what is nil; only possible after signing in with email.
+    func updateProfile(name: String?, email: String?) async throws {
+        account = try await api.updateProfile(name: name, email: email)
+    }
+
+    func changePassword(current: String, new: String) async throws {
+        try await api.changePassword(current: current, new: new)
+    }
+
+    func logout() {
+        let api = api
+        Task { try? await api.logout() }
+        signedOut()
+    }
+
     // MARK: Internals
+
+    private func signedIn(_ response: DrinklyAPI.AuthResponse) {
+        token = response.token
+        account = response.user
+        suggestedName = response.suggestedName
+        startLiveUpdates()
+    }
+
+    /// Forgets the session, e.g. after signing out or when the backend no longer accepts it.
+    private func signedOut(message: String? = nil) {
+        liveTask?.cancel()
+        liveTask = nil
+        token = nil
+        account = nil
+        suggestedName = nil
+        entries = []
+        isLive = false
+        errorMessage = nil
+        if let message { show(message) }
+    }
+
+    private func refreshAccount() async {
+        guard isSignedIn else { return }
+        do {
+            account = try await api.me()
+        } catch let error as DrinklyAPI.ServerError where error.isUnauthorized {
+            signedOut(message: "Please sign in again.")
+        } catch {}
+    }
+
+    private func saveAccount() {
+        let data = account.flatMap { try? JSONEncoder().encode($0) }
+        UserDefaults.standard.set(data, forKey: Self.accountKey)
+    }
 
     private func checkBattery(_ state: BottleState) {
         guard state.link == .connected, let percent = state.batteryPercent else { return }
@@ -206,7 +315,7 @@ final class AppModel: ObservableObject {
                 UserDefaults.standard.set(data, forKey: Self.goalHistoryKey)
             }
         }
-        if old.backendUrl != settings.backendUrl || old.username != settings.username {
+        if old.backendUrl != settings.backendUrl && isSignedIn {
             startLiveUpdates()
         }
         if old.reminderPlan != settings.reminderPlan && settings.reminderPlan != .off {
@@ -221,7 +330,7 @@ final class AppModel: ObservableObject {
         entries = []
         liveTask = Task { [weak self] in
             while !Task.isCancelled {
-                guard let api = self?.api else { return }
+                guard let api = self?.api, api.token != nil else { return }
                 do {
                     try await api.listen { [weak self] _ in
                         self?.isLive = true
@@ -236,13 +345,15 @@ final class AppModel: ObservableObject {
     }
 
     private func load() async {
+        guard isSignedIn else { return }
         let settings = settings
         do {
-            entries = try await DrinklyAPI(baseUrl: settings.backendUrl)
-                .entries(for: settings.username)
-                .sorted { $0.timestamp > $1.timestamp }
+            entries = try await api.drinks().sorted { $0.timestamp > $1.timestamp }
             errorMessage = nil
         } catch is CancellationError {
+            return
+        } catch let error as DrinklyAPI.ServerError where error.isUnauthorized {
+            signedOut(message: "Please sign in again.")
             return
         } catch {
             errorMessage = "Can't reach the backend at \(settings.backendUrl)"

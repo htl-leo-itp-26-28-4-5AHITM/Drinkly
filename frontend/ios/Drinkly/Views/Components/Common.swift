@@ -1,4 +1,5 @@
 import SwiftUI
+import UIKit
 
 struct Card<Content: View>: View {
     var title: String?
@@ -60,5 +61,104 @@ extension View {
         #else
         buttonStyle(.bordered).buttonBorderShape(.capsule).tint(Theme.blue)
         #endif
+    }
+}
+
+/// Text field that only saves when confirmed, so the backend isn't re-queried on every keystroke.
+struct CommitTextField: View {
+    let value: String
+    var isURL = false
+    let onCommit: (String) -> Void
+
+    @State private var text = ""
+
+    init(value: String, isURL: Bool = false, onCommit: @escaping (String) -> Void) {
+        self.value = value
+        self.isURL = isURL
+        self.onCommit = onCommit
+    }
+
+    private var trimmed: String { text.trimmingCharacters(in: .whitespaces) }
+    private var changed: Bool { !trimmed.isEmpty && trimmed != value }
+
+    var body: some View {
+        HStack {
+            TextField("", text: $text)
+                .keyboardType(isURL ? .URL : .default)
+                .textInputAutocapitalization(.never)
+                .autocorrectionDisabled()
+                .submitLabel(.done)
+                .onSubmit { if changed { onCommit(trimmed) } }
+            if changed {
+                Button { onCommit(trimmed) } label: {
+                    Image(systemName: "checkmark.circle.fill").font(.title3).foregroundStyle(Theme.blue)
+                }
+                .accessibilityLabel("Save")
+            }
+        }
+        .padding(.horizontal, 14)
+        .padding(.vertical, 12)
+        .background(Theme.sky, in: RoundedRectangle(cornerRadius: 14))
+        .onAppear { text = value }
+        .onChange(of: value) { _, new in text = new }
+    }
+}
+
+/// A text or password field with an icon in front, on the light page color.
+struct InputField: View {
+    let placeholder: String
+    @Binding var text: String
+    let icon: String
+    var secure = false
+    var contentType: UITextContentType?
+    var keyboard = UIKeyboardType.default
+    var capitalization = TextInputAutocapitalization.never
+
+    var body: some View {
+        HStack(spacing: 10) {
+            Image(systemName: icon)
+                .foregroundStyle(Theme.muted)
+                .frame(width: 20)
+                .accessibilityHidden(true)
+            Group {
+                if secure {
+                    SecureField(placeholder, text: $text)
+                } else {
+                    TextField(placeholder, text: $text)
+                        .keyboardType(keyboard)
+                        .textInputAutocapitalization(capitalization)
+                }
+            }
+            .textContentType(contentType)
+            .autocorrectionDisabled()
+            .foregroundStyle(Theme.ink)
+        }
+        .padding(.horizontal, 14)
+        .padding(.vertical, 13)
+        .background(Theme.sky, in: RoundedRectangle(cornerRadius: 14))
+    }
+}
+
+/// A line with "or" in the middle, between two ways of doing the same thing.
+struct OrDivider: View {
+    var body: some View {
+        HStack(spacing: 12) {
+            Rectangle().fill(Theme.line).frame(height: 1)
+            Text("or").font(.footnote.weight(.semibold)).foregroundStyle(Theme.muted)
+            Rectangle().fill(Theme.line).frame(height: 1)
+        }
+        .accessibilityHidden(true)
+    }
+}
+
+/// An error under a form, in red with an icon.
+struct FormError: View {
+    let message: String
+
+    var body: some View {
+        Label(message, systemImage: "exclamationmark.circle.fill")
+            .font(.footnote)
+            .foregroundStyle(Theme.red)
+            .frame(maxWidth: .infinity, alignment: .leading)
     }
 }

@@ -4,6 +4,7 @@ import SwiftUI
 struct ProfileView: View {
     @EnvironmentObject private var model: AppModel
     @State private var showDeveloper = false
+    @State private var showEditProfile = false
 
     var body: some View {
         let settings = model.settings
@@ -11,20 +12,26 @@ struct ProfileView: View {
         ScrollView {
             VStack(alignment: .leading, spacing: 14) {
                 HStack(spacing: 16) {
-                    Text(settings.username.prefix(2).uppercased())
+                    Text(model.account?.initials ?? "")
                         .font(.title2.weight(.semibold))
                         .foregroundStyle(.white)
                         .frame(width: 64, height: 64)
                         .background(Theme.blue, in: Circle())
                     VStack(alignment: .leading, spacing: 2) {
-                        Text(settings.username).font(.title2.weight(.semibold)).foregroundStyle(Theme.ink)
+                        Text(model.account?.name ?? "").font(.title2.weight(.semibold)).foregroundStyle(Theme.ink)
                         Text("\(model.streak)-day streak · \(Liters.text(settings.goalMl)) goal").foregroundStyle(Theme.muted)
                     }
                 }
 
-                Card(title: "Name") {
-                    CommitTextField(value: settings.username) { model.settings.username = $0 }
+                Button {
+                    showEditProfile = true
+                } label: {
+                    Label("Edit Profile", systemImage: "person.crop.circle")
+                        .fontWeight(.semibold)
+                        .frame(maxWidth: .infinity)
+                        .padding(.vertical, 6)
                 }
+                .secondaryCapsuleButton()
 
                 Card(title: "Daily goal") {
                     Text(Liters.text(settings.goalMl))
@@ -132,8 +139,16 @@ struct ProfileView: View {
             .padding(.horizontal, 20)
             .padding(.top, 16)
             .padding(.bottom, 16)
+
+            Button("Log out", role: .destructive) { model.logout() }
+                .fontWeight(.semibold)
+                .tint(Theme.red)
+                .padding(.bottom, 24)
         }
         .scrollDismissesKeyboard(.interactively)
+        .sheet(isPresented: $showEditProfile) {
+            EditProfileView()
+        }
     }
 
     private var bottleStatus: String {
@@ -207,45 +222,5 @@ private struct GoalHistoryChart: View {
         }
         .frame(height: 130)
         .accessibilityLabel("Daily goal over time, currently \(Liters.text(current))")
-    }
-}
-
-/// Text field that only saves when confirmed, so the backend isn't re-queried on every keystroke.
-private struct CommitTextField: View {
-    let value: String
-    var isURL = false
-    let onCommit: (String) -> Void
-
-    @State private var text = ""
-
-    init(value: String, isURL: Bool = false, onCommit: @escaping (String) -> Void) {
-        self.value = value
-        self.isURL = isURL
-        self.onCommit = onCommit
-    }
-
-    private var trimmed: String { text.trimmingCharacters(in: .whitespaces) }
-    private var changed: Bool { !trimmed.isEmpty && trimmed != value }
-
-    var body: some View {
-        HStack {
-            TextField("", text: $text)
-                .keyboardType(isURL ? .URL : .default)
-                .textInputAutocapitalization(.never)
-                .autocorrectionDisabled()
-                .submitLabel(.done)
-                .onSubmit { if changed { onCommit(trimmed) } }
-            if changed {
-                Button { onCommit(trimmed) } label: {
-                    Image(systemName: "checkmark.circle.fill").font(.title3).foregroundStyle(Theme.blue)
-                }
-                .accessibilityLabel("Save")
-            }
-        }
-        .padding(.horizontal, 14)
-        .padding(.vertical, 12)
-        .background(Theme.sky, in: RoundedRectangle(cornerRadius: 14))
-        .onAppear { text = value }
-        .onChange(of: value) { _, new in text = new }
     }
 }

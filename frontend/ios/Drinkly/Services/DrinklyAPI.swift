@@ -1,71 +1,131 @@
 import Foundation
 
-/// Talks to the Quarkus backend (`/entries` and the `/events` stream).
+/// Talks to the Quarkus backend: accounts (`/auth`, `/me`), drinks (`/drinks`) and their live stream.
+/// Everything but signing in needs the session `token`.
 struct DrinklyAPI {
     let baseUrl: String
+    var token: String?
 
     struct ServerError: LocalizedError {
         let message: String
+        var status = 0
         var errorDescription: String? { message }
+        /// The session ended or was never valid, so the app has to sign in again.
+        var isUnauthorized: Bool { status == 401 }
     }
 
-    private struct Record: Decodable {
+    /// What the backend answers to signing in or registering.
+    struct AuthResponse: Decodable {
+        let token: String
+        let user: Account
+        /// From Google, Apple or Facebook, to prefill onboarding.
+        let suggestedName: String?
+    }
+
+    private struct Credentials: Encodable {
+        let email: String
+        let password: String
+    }
+
+    private struct ProfileChange: Encodable {
+        let name: String?
+        let email: String?
+    }
+
+    private struct PasswordChange: Encodable {
+        let currentPassword: String
+        let newPassword: String
+    }
+
+    private struct Drink: Decodable {
         let id: Int
-        let timestamp: String?
-        let drinkingAmount: Double
+        let amountMl: Int
+        let takenAt: String
     }
 
-    private struct NewRecord: Encodable {
-        struct User: Encodable { let username: String }
-        let user: User
-        let drinkingAmount: Double
-        /// Milliseconds since 1970; left out to let the server use its own time.
-        let timestamp: Int64?
+    private struct NewDrink: Encodable {
+        let amountMl: Int
+        /// Left out to let the server use its own time.
+        let takenAt: String?
     }
 
-    func entries(for username: String) async throws -> [DrinkEntry] {
-        let data = try await send(request("GET", "/entries/" + encode(username)))
-        return try JSONDecoder().decode([Record].self, from: data).map(Self.entry)
+    // MARK: Account
+
+    func register(email: String, password: String) async throws -> AuthResponse {
+        try await decode(send(json("POST", "/auth/register", Credentials(email: email, password: password))))
+    }
+
+    func login(email: String, password: String) async throws -> AuthResponse {
+        try await decode(send(json("POST", "/auth/login", Credentials(email: email, password: password))))
+    }
+
+    /// Where the app sends the browser to sign in with a provider.
+    func ssoStartURL(_ provider: SignInMethod) throws -> URL {
+        try request("GET", "/auth/sso/\(provider.rawValue.lowercased())/start").url!
+    }
+
+    /// Trades the one-time code from the browser sign-in for a session.
+    func exchange(code: String) async throws -> AuthResponse {
+        struct Exchange: Encodable { let code: String }
+        return try await decode(send(json("POST", "/auth/sso/exchange", Exchange(code: code))))
+    }
+
+    func logout() async throws {
+        _ = try await send(request("POST", "/auth/logout"))
+    }
+
+    func me() async throws -> Account {
+        try await decode(send(request("GET", "/me")))
+    }
+
+    /// Leaves out what is nil.
+    func updateProfile(name: String? = nil, email: String? = nil) async throws -> Account {
+        try await decode(send(json("PATCH", "/me", ProfileChange(name: name, email: email))))
+    }
+
+    func changePassword(current: String, new: String) async throws {
+        _ = try await send(json("PUT", "/me/password", PasswordChange(currentPassword: current, newPassword: new)))
+    }
+
+    // MARK: Drinks
+
+    func drinks() async throws -> [DrinkEntry] {
+        let drinks: [Drink] = try await decode(send(request("GET", "/drinks")))
+        return drinks.map(Self.entry)
     }
 
     /// Saves a drink and returns it as stored, so it can be undone by its id.
     @discardableResult
-    func add(username: String, milliliters: Int, at takenAt: Date? = nil) async throws -> DrinkEntry {
-        var req = try request("POST", "/entries")
-        req.setValue("application/json", forHTTPHeaderField: "Content-Type")
-        req.httpBody = try JSONEncoder().encode(
-            NewRecord(user: .init(username: username), drinkingAmount: Double(milliliters) / 1000,
-                      timestamp: takenAt.map { Int64($0.timeIntervalSince1970 * 1000) })
-        )
-        let data = try await send(req)
-        return Self.entry(try JSONDecoder().decode(Record.self, from: data))
-    }
-
-    private static func entry(_ record: Record) -> DrinkEntry {
-        DrinkEntry(
-            id: record.id,
-            timestamp: record.timestamp.flatMap(parseDate) ?? .now,
-            liters: record.drinkingAmount
-        )
+    func add(milliliters: Int, at takenAt: Date? = nil) async throws -> DrinkEntry {
+        let body = NewDrink(amountMl: milliliters, takenAt: takenAt.map { Self.formatDate($0) })
+        let drink: Drink = try await decode(send(json("POST", "/drinks", body)))
+        return Self.entry(drink)
     }
 
     func delete(id: Int) async throws {
-        _ = try await send(request("DELETE", "/entries/\(id)"))
+        _ = try await send(request("DELETE", "/drinks/\(id)"))
     }
 
     /// Server-sent events: the backend says "connected" when the stream opens and
-    /// "changed" whenever an entry is added or removed. Returns when the stream ends.
+    /// "changed" whenever a drink is added or removed. Returns when the stream ends.
     func listen(onEvent: (String) async -> Void) async throws {
-        var req = try request("GET", "/events")
+        var req = try request("GET", "/drinks/events")
         req.setValue("text/event-stream", forHTTPHeaderField: "Accept")
         req.timeoutInterval = 24 * 60 * 60
         let (bytes, response) = try await URLSession.shared.bytes(for: req)
         guard let http = response as? HTTPURLResponse, http.statusCode == 200 else {
-            throw ServerError(message: "Event stream unavailable")
+            let status = (response as? HTTPURLResponse)?.statusCode ?? 0
+            throw ServerError(message: "Event stream unavailable", status: status)
         }
         for try await line in bytes.lines where line.hasPrefix("data:") {
             await onEvent(line.dropFirst(5).trimmingCharacters(in: .whitespaces))
         }
+    }
+
+    // MARK: Internals
+
+    private static func entry(_ drink: Drink) -> DrinkEntry {
+        DrinkEntry(id: drink.id, timestamp: parseDate(drink.takenAt) ?? .now, milliliters: drink.amountMl)
     }
 
     private func request(_ method: String, _ path: String) throws -> URLRequest {
@@ -75,6 +135,16 @@ struct DrinklyAPI {
         }
         var req = URLRequest(url: url, timeoutInterval: 10)
         req.httpMethod = method
+        if let token {
+            req.setValue("Bearer \(token)", forHTTPHeaderField: "Authorization")
+        }
+        return req
+    }
+
+    private func json(_ method: String, _ path: String, _ body: some Encodable) throws -> URLRequest {
+        var req = try request(method, path)
+        req.setValue("application/json", forHTTPHeaderField: "Content-Type")
+        req.httpBody = try JSONEncoder().encode(body)
         return req
     }
 
@@ -83,20 +153,27 @@ struct DrinklyAPI {
         guard let http = response as? HTTPURLResponse else { return data }
         guard (200..<300).contains(http.statusCode) else {
             let text = String(data: data, encoding: .utf8) ?? ""
-            throw ServerError(message: text.isEmpty ? "Server answered \(http.statusCode)" : text)
+            let looksLikeMessage = !text.isEmpty && !text.hasPrefix("<") && text.count < 300
+            throw ServerError(message: looksLikeMessage ? text : "Server answered \(http.statusCode)",
+                              status: http.statusCode)
         }
         return data
     }
 
-    private func encode(_ segment: String) -> String {
-        let allowed = CharacterSet.alphanumerics.union(CharacterSet(charactersIn: "-._~"))
-        return segment.addingPercentEncoding(withAllowedCharacters: allowed) ?? segment
+    private func decode<T: Decodable>(_ data: Data) throws -> T {
+        try JSONDecoder().decode(T.self, from: data)
     }
 
-    /// The backend sends e.g. "2026-11-01T08:15:00.000+00:00".
+    /// The backend sends e.g. "2026-11-01T08:15:00.123Z".
     static func parseDate(_ text: String) -> Date? {
         let withFraction = ISO8601DateFormatter()
         withFraction.formatOptions = [.withInternetDateTime, .withFractionalSeconds]
         return withFraction.date(from: text) ?? ISO8601DateFormatter().date(from: text)
+    }
+
+    static func formatDate(_ date: Date) -> String {
+        let formatter = ISO8601DateFormatter()
+        formatter.formatOptions = [.withInternetDateTime, .withFractionalSeconds]
+        return formatter.string(from: date)
     }
 }

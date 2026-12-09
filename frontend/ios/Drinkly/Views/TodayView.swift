@@ -37,7 +37,7 @@ struct TodayView: View {
                         Spacer()
                         CloudButton()
                     }
-                    Text("\(greeting(model.now)), \(model.settings.username)")
+                    Text("\(greeting(model.now)), \(model.account?.name ?? "")")
                         .font(.system(size: 24, weight: .semibold))
                         .foregroundStyle(Theme.navy)
                         .accessibilityAddTraits(.isHeader)
