@@ -132,7 +132,7 @@ fun AuthScreen(
         }
     }
 
-    val surface = rememberWaterSurface { 0.3f }
+    val surface = rememberWaterSurface { 0.5f }
     Box(Modifier.fillMaxSize()) {
         HydrationScene(surface, HydrationStatus.ON_TRACK.water, Modifier.fillMaxSize())
 

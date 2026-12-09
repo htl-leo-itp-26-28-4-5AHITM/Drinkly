@@ -22,7 +22,7 @@ struct AuthView: View {
     var body: some View {
         GeometryReader { geo in
             ZStack {
-                HydrationScene(fill: 0.3, water: HydrationStatus.onTrack.water, topInset: geo.safeAreaInsets.top)
+                HydrationScene(fill: 0.5, water: HydrationStatus.onTrack.water, topInset: geo.safeAreaInsets.top)
                     .ignoresSafeArea()
 
                 ScrollView {
