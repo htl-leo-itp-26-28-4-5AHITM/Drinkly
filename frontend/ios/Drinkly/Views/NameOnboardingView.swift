@@ -46,7 +46,8 @@ struct NameOnboardingView: View {
                         .opacity(appeared ? 1 : 0)
                         .accessibilityAddTraits(.isHeader)
 
-                    TextField("Your name", text: $name)
+                    TextField("", text: $name)
+                        .accessibilityLabel("Your name")
                         .font(.system(size: 26, weight: .semibold, design: .rounded))
                         .foregroundStyle(Theme.ink)
                         .multilineTextAlignment(.center)
@@ -56,6 +57,15 @@ struct NameOnboardingView: View {
                         .submitLabel(.continue)
                         .focused($focused)
                         .onSubmit(save)
+                        // A smaller placeholder than the name itself
+                        .background {
+                            if name.isEmpty {
+                                Text("Your name")
+                                    .font(.system(size: 18, weight: .medium, design: .rounded))
+                                    .foregroundStyle(Theme.muted)
+                                    .accessibilityHidden(true)
+                            }
+                        }
                         .padding(.vertical, 18)
                         .padding(.horizontal, 16)
                         .background(Theme.card, in: RoundedRectangle(cornerRadius: 22))

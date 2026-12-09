@@ -178,7 +178,7 @@ fun NameOnboardingScreen(suggestedName: String?, onSave: suspend (String) -> Uni
                 value = name,
                 onValueChange = { name = it.take(MAX_NAME_LENGTH) },
                 placeholder = {
-                    Text("Your name", Modifier.fillMaxWidth(), textAlign = TextAlign.Center, fontSize = 26.sp, color = DrinklyColors.Muted)
+                    Text("Your name", Modifier.fillMaxWidth(), textAlign = TextAlign.Center, fontSize = 18.sp, color = DrinklyColors.Muted)
                 },
                 singleLine = true,
                 textStyle = TextStyle(fontSize = 26.sp, fontWeight = FontWeight.SemiBold, textAlign = TextAlign.Center, color = DrinklyColors.Ink),
