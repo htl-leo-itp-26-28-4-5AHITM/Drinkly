@@ -11,6 +11,7 @@ final class BluetoothBottle: NSObject, BottleConnection {
     }
     var onStateChange: ((BottleState) -> Void)?
     var onSip: ((BottleSip) -> Void)?
+    var autoChoose = true
     var discovering = false {
         didSet {
             guard discovering != oldValue else { return }
@@ -132,7 +133,7 @@ final class BluetoothBottle: NSObject, BottleConnection {
 
     /// The first time: looks around briefly, then connects if there is exactly one bottle, or asks which one.
     private func chooseAutomatically() {
-        guard autoChoice == nil, !found.isEmpty else { return }
+        guard autoChoose, autoChoice == nil, !found.isEmpty else { return }
         autoChoice = Task { [weak self] in
             try? await Task.sleep(for: Self.lookAround)
             guard let self, !Task.isCancelled else { return }

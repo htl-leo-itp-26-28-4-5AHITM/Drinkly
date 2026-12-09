@@ -24,13 +24,14 @@ enum Tab: CaseIterable {
 
 /// Signed out: the account card. Signed up but not named yet: onboarding. Otherwise the tabs.
 struct ContentView: View {
-    private enum Stage { case signedOut, naming, ready }
+    private enum Stage { case signedOut, naming, bottle, ready }
 
     @EnvironmentObject private var model: AppModel
 
     private var stage: Stage {
         guard let account = model.account else { return .signedOut }
-        return account.name == nil ? .naming : .ready
+        if account.name == nil { return .naming }
+        return model.bottleSetupPending ? .bottle : .ready
     }
 
     var body: some View {
@@ -38,6 +39,7 @@ struct ContentView: View {
             switch stage {
             case .signedOut: AuthView().transition(.opacity)
             case .naming: NameOnboardingView().transition(.opacity)
+            case .bottle: BottleSetupView().transition(.opacity)
             case .ready: MainTabs().transition(.opacity)
             }
         }

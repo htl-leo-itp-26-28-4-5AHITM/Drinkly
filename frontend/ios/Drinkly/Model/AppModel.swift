@@ -23,6 +23,14 @@ final class AppModel: ObservableObject {
     private var bottleNicknames = BottleNicknames.load()
     /// The selected tab, so other screens can switch to one (Today's bottle pill opens Profile).
     @Published var tab = Tab.today
+    /// After signing up (and naming the account) or logging in, the app offers to connect a bottle before
+    /// showing the tabs.
+    @Published private(set) var bottleSetupPending = UserDefaults.standard.bool(forKey: AppModel.bottleSetupKey) {
+        didSet {
+            UserDefaults.standard.set(bottleSetupPending, forKey: Self.bottleSetupKey)
+            bottleConnection.autoChoose = !bottleSetupPending
+        }
+    }
     /// Set by Today's bottle pill; Profile then scrolls to the bottle and clears it.
     @Published var showBottleRequest: UUID?
 
@@ -63,6 +71,7 @@ final class AppModel: ObservableObject {
     private static let batteryWarnedKey = "batteryWarned"
     private static let accountKey = "account"
     private static let tokenKey = "sessionToken"
+    private static let bottleSetupKey = "bottleSetupPending"
 
     /// The session token, kept in the Keychain.
     private var token: String? {
@@ -94,6 +103,8 @@ final class AppModel: ObservableObject {
         }
         markActive()
 
+        // During onboarding the user picks the bottle, nothing connects by itself
+        bottleConnection.autoChoose = !bottleSetupPending
         bottleConnection.onStateChange = { [weak self] state in
             guard let self else { return }
             reportedBottle = state
@@ -284,6 +295,7 @@ final class AppModel: ObservableObject {
 
     func login(email: String, password: String) async throws {
         signedIn(try await api.login(email: email, password: password))
+        bottleSetupPending = true
         showBanner(.success, welcome)
     }
 
@@ -303,12 +315,21 @@ final class AppModel: ObservableObject {
             throw DrinklyAPI.ServerError(message: "Signing in didn't work. Please try again.")
         }
         signedIn(try await api.exchange(code: code))
+        bottleSetupPending = true
         showBanner(.success, account?.name == nil ? "Signed in with \(account?.signInMethod.title ?? "")." : welcome)
     }
 
+    /// Names a new account during onboarding; connecting a bottle comes next.
     func setName(_ name: String) async throws {
-        account = try await api.updateProfile(name: name)
+        let named = try await api.updateProfile(name: name)
+        bottleSetupPending = true
+        account = named
         suggestedName = nil
+    }
+
+    /// Ends onboarding, with or without a bottle.
+    func finishBottleSetup() {
+        bottleSetupPending = false
     }
 
     /// Leaves out what is nil; only possible after signing in with email.
@@ -378,6 +399,7 @@ final class AppModel: ObservableObject {
         isLive = false
         errorMessage = nil
         tab = .today
+        bottleSetupPending = false
         // Bottle names belong to the account
         bottleNicknames = [:]
         BottleNicknames.save([:])

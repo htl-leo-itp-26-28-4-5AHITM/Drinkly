@@ -143,7 +143,8 @@ struct BottleCards: View {
     }
 }
 
-private struct NearbyRow: View {
+/// One bottle in range; tap to connect it.
+struct NearbyRow: View {
     enum RowState { case other, connecting, connected }
 
     let bottle: NearbyBottle

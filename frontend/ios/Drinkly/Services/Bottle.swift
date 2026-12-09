@@ -136,8 +136,11 @@ protocol BottleConnection: AnyObject {
     /// Called for every sip the bottle measured.
     var onSip: ((BottleSip) -> Void)? { get set }
 
-    /// While true, keeps looking for bottles even when one is connected, to list the others (the Bottle tab).
+    /// While true, keeps looking for bottles even when one is connected, to list the others (Profile).
     var discovering: Bool { get set }
+    /// Whether the only bottle in range is connected by itself the first time. Off while the user picks one
+    /// during onboarding.
+    var autoChoose: Bool { get set }
 
     func connect()
     func disconnect()
@@ -154,6 +157,7 @@ final class SimulatedBottle: BottleConnection {
     }
     var onStateChange: ((BottleState) -> Void)?
     var onSip: ((BottleSip) -> Void)?
+    var autoChoose = true
     var discovering = false {
         didSet {
             guard discovering != oldValue else { return }
