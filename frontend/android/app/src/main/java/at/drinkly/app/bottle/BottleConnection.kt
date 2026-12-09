@@ -23,6 +23,8 @@ data class BottleState(
     val nearby: List<NearbyBottle> = emptyList(),
     /** Several bottles are in range and none was chosen yet, so the app can't tell which one is yours. */
     val needsChoice: Boolean = false,
+    /** Whether the phone is looking for bottles right now (not when Bluetooth is off or not allowed). */
+    val searching: Boolean = false,
 )
 
 /** A Drinkly bottle seen while scanning. Bottles advertise "Drinkly Bottle" plus a short id of their own. */

@@ -116,6 +116,13 @@ fun DrinklyApp(vm: DrinklyViewModel) {
             vm.toggleBottle()
         }
     }
+    // Searching for bottles in Profile needs the permission too
+    val onBottleDiscovery = { on: Boolean ->
+        if (on && vm.canRingBottle && !BluetoothBottle.hasPermission(context)) {
+            bluetoothPermission.launch(BluetoothBottle.permissions)
+        }
+        vm.setBottleDiscovery(on)
+    }
 
     // Every time the app comes to the foreground, Today plays its count-up once (not on tab switches)
     var introPending by remember { mutableStateOf(true) }
@@ -177,7 +184,7 @@ fun DrinklyApp(vm: DrinklyViewModel) {
                     NameOnboardingScreen(suggestedName, onSave = vm::setName)
                 }
                 Stage.READY -> MainTabs(
-                    vm, dashboard, tab, onTab = { tab = it }, toggleBottle = toggleBottle,
+                    vm, dashboard, tab, onTab = { tab = it }, toggleBottle = toggleBottle, onBottleDiscovery = onBottleDiscovery,
                     introPending = introPending, onIntroPlayed = { introPending = false },
                     added = added, addedVisible = addedVisible, onUndo = { addedVisible = false },
                 )
@@ -235,6 +242,7 @@ private fun MainTabs(
     tab: Tab,
     onTab: (Tab) -> Unit,
     toggleBottle: () -> Unit,
+    onBottleDiscovery: (Boolean) -> Unit,
     introPending: Boolean,
     onIntroPlayed: () -> Unit,
     added: AddedDrink?,
@@ -259,7 +267,7 @@ private fun MainTabs(
                     onUpdate = vm::updateSettings,
                     onToggleBottle = toggleBottle,
                     onChooseBottle = vm::chooseBottle,
-                    onBottleDiscovery = vm::setBottleDiscovery,
+                    onBottleDiscovery = onBottleDiscovery,
                     onSimulateSip = if (vm.canSimulateSips) vm::simulateSip else null,
                     onRingBottle = if (vm.canRingBottle) vm::ringBottle else null,
                     onSaveProfile = vm::updateProfile,

@@ -16,6 +16,7 @@ import androidx.compose.foundation.shape.CircleShape
 import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.material.icons.Icons
 import androidx.compose.material.icons.automirrored.rounded.VolumeUp
+import androidx.compose.material.icons.rounded.BluetoothDisabled
 import androidx.compose.material.icons.rounded.CheckCircle
 import androidx.compose.material.icons.rounded.TouchApp
 import androidx.compose.material3.Button
@@ -142,13 +143,6 @@ private fun NearbyCard(d: Dashboard, onChoose: (NearbyBottle) -> Unit) {
             }
             Spacer(Modifier.height(6.dp))
         }
-        if (rows.isEmpty()) {
-            Row(Modifier.padding(vertical = 6.dp), verticalAlignment = Alignment.CenterVertically) {
-                CircularProgressIndicator(Modifier.size(18.dp), strokeWidth = 2.dp)
-                Spacer(Modifier.width(10.dp))
-                Text("Looking for bottles…", color = DrinklyColors.Muted)
-            }
-        }
         rows.forEach { row ->
             val state = when {
                 row.id != current -> RowState.OTHER
@@ -156,6 +150,18 @@ private fun NearbyCard(d: Dashboard, onChoose: (NearbyBottle) -> Unit) {
                 else -> RowState.CONNECTING
             }
             NearbyRow(row, state, onChoose = { onChoose(row) })
+        }
+        // While Profile is open the phone keeps looking, so new bottles show up here
+        Row(Modifier.padding(vertical = 6.dp), verticalAlignment = Alignment.CenterVertically) {
+            if (bottle.searching) {
+                CircularProgressIndicator(Modifier.size(16.dp), strokeWidth = 2.dp)
+                Spacer(Modifier.width(10.dp))
+                Text(if (rows.isEmpty()) "Searching for bottles…" else "Searching for new bottles…", fontSize = 13.sp, color = DrinklyColors.Muted)
+            } else {
+                Icon(Icons.Rounded.BluetoothDisabled, contentDescription = null, tint = DrinklyColors.Muted, modifier = Modifier.size(16.dp))
+                Spacer(Modifier.width(10.dp))
+                Text("Turn on and allow Bluetooth to find bottles.", fontSize = 13.sp, color = DrinklyColors.Muted)
+            }
         }
     }
 }

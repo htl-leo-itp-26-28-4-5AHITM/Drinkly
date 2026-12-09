@@ -19,6 +19,8 @@ struct BottleState {
     var nearby: [NearbyBottle] = []
     /// Several bottles are in range and none was chosen yet, so the app can't tell which one is yours.
     var needsChoice = false
+    /// Whether the phone is looking for bottles right now (not when Bluetooth is off).
+    var searching = false
 }
 
 /// A Drinkly bottle seen while scanning. Bottles advertise "Drinkly Bottle" plus a short id of their own.
@@ -125,9 +127,26 @@ final class SimulatedBottle: BottleConnection {
     }
     var onStateChange: ((BottleState) -> Void)?
     var onSip: ((BottleSip) -> Void)?
-    var discovering = false
+    var discovering = false {
+        didSet {
+            guard discovering != oldValue else { return }
+            searchTask?.cancel()
+            state.searching = discovering
+            guard discovering else { return }
+            // Start over and let the demo bottles show up one after the other, like a real search
+            state.nearby = []
+            searchTask = Task { [weak self] in
+                for bottle in Self.demoBottles {
+                    try? await Task.sleep(for: .seconds(1.2))
+                    guard let self, !Task.isCancelled else { return }
+                    state.nearby.append(bottle)
+                }
+            }
+        }
+    }
 
     private var task: Task<Void, Never>?
+    private var searchTask: Task<Void, Never>?
     private var chosen = ChosenBottle.load()
     private static let demoBottles = [
         NearbyBottle(id: "demo-1A2B", name: "Drinkly Bottle 1A2B", rssi: -52, lastSeen: .now),

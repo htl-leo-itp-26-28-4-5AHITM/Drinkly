@@ -23,6 +23,7 @@ class SimulatedBottle(context: Context, private val scope: CoroutineScope) : Bot
     private val _state = MutableStateFlow(BottleState())
     private val _sips = MutableSharedFlow<BottleSip>(extraBufferCapacity = 8)
     private var job: Job? = null
+    private var searchJob: Job? = null
     private val store = ChosenBottle.Store(context)
     private var chosen = store.load()
 
@@ -68,7 +69,17 @@ class SimulatedBottle(context: Context, private val scope: CoroutineScope) : Bot
     }
 
     override fun setDiscovering(on: Boolean) {
-        if (on) _state.update { it.copy(nearby = demoBottles()) }
+        searchJob?.cancel()
+        _state.update { it.copy(searching = on) }
+        if (!on) return
+        // Start over and let the demo bottles show up one after the other, like a real search
+        _state.update { it.copy(nearby = emptyList()) }
+        searchJob = scope.launch {
+            for (bottle in demoBottles()) {
+                delay(1200)
+                _state.update { it.copy(nearby = it.nearby + bottle) }
+            }
+        }
     }
 
     fun simulateSip(milliliters: Int) {

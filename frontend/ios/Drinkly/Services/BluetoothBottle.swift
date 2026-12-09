@@ -12,7 +12,15 @@ final class BluetoothBottle: NSObject, BottleConnection {
     var onStateChange: ((BottleState) -> Void)?
     var onSip: ((BottleSip) -> Void)?
     var discovering = false {
-        didSet { updateScan() }
+        didSet {
+            guard discovering != oldValue else { return }
+            if discovering {
+                // Start over, so bottles that left in the meantime don't linger in the list
+                found = found.filter { $0.value.peripheral == peripheral }
+                publishNearby()
+            }
+            updateScan()
+        }
     }
 
     private var central: CBCentralManager!
@@ -93,6 +101,7 @@ final class BluetoothBottle: NSObject, BottleConnection {
             central.stopScan()
             scanning = false
         }
+        if state.searching != scanning { state.searching = scanning }
     }
 
     private func discovered(_ peripheral: CBPeripheral, name: String, rssi: Int) {
@@ -217,6 +226,7 @@ extension BluetoothBottle: CBCentralManagerDelegate {
                 connectIfFound(includingConnected: true)
             } else {
                 scanning = false
+                state.searching = false
                 peripheral = nil
                 commandCharacteristic = nil
                 found = [:]

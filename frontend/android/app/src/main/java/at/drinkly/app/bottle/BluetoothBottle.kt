@@ -105,6 +105,12 @@ class BluetoothBottle(private val context: Context) : BottleConnection {
     }
 
     override fun setDiscovering(on: Boolean) {
+        if (on && !discovering) {
+            // Start over, so bottles that left in the meantime don't linger in the list
+            val connected = gatt?.device?.address
+            found.keys.retainAll { it == connected }
+            publishNearby()
+        }
         discovering = on
         updateScan()
     }
@@ -132,6 +138,7 @@ class BluetoothBottle(private val context: Context) : BottleConnection {
             if (hasPermission(context)) adapter?.bluetoothLeScanner?.stopScan(scanCallback)
             scanning = false
         }
+        if (_state.value.searching != scanning) _state.update { it.copy(searching = scanning) }
     }
 
     private fun discovered(result: ScanResult) {
@@ -297,6 +304,7 @@ class BluetoothBottle(private val context: Context) : BottleConnection {
         override fun onScanFailed(errorCode: Int) {
             main.post {
                 scanning = false
+                _state.update { it.copy(searching = false) }
                 main.postDelayed({ updateScan() }, 3000)
             }
         }

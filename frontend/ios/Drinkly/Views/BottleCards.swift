@@ -90,16 +90,22 @@ struct BottleCards: View {
                     .font(.footnote.weight(.semibold))
                     .foregroundStyle(Theme.blue)
             }
-            if rows.isEmpty {
-                HStack(spacing: 10) {
-                    ProgressView()
-                    Text("Looking for bottles…").foregroundStyle(Theme.muted)
-                }
-                .padding(.vertical, 6)
-            }
             ForEach(rows) { row in
                 NearbyRow(bottle: row, state: rowState(row, current: current)) { model.chooseBottle(row) }
             }
+            // While Profile is open the phone keeps looking, so new bottles show up here
+            HStack(spacing: 10) {
+                if bottle.searching {
+                    ProgressView()
+                    Text(rows.isEmpty ? "Searching for bottles…" : "Searching for new bottles…")
+                } else {
+                    Image(systemName: "antenna.radiowaves.left.and.right.slash")
+                    Text("Turn on Bluetooth to find bottles.")
+                }
+            }
+            .font(.footnote)
+            .foregroundStyle(Theme.muted)
+            .padding(.vertical, 6)
         }
     }
 
