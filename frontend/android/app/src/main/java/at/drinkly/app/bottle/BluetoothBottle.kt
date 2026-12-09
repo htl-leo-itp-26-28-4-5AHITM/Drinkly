@@ -31,9 +31,9 @@ import kotlinx.coroutines.flow.update
 import java.time.Instant
 
 /**
- * The bottle over Bluetooth LE, speaking [BottleProtocol]. Finds the nearest Drinkly bottle by its
- * service, subscribes to sips, battery and fill level, and reconnects whenever the bottle goes out
- * of range and comes back.
+ * The bottle over Bluetooth LE, speaking [BottleProtocol]. Lists the Drinkly bottles in range, connects to
+ * the one the user chose (or the only one in range, the first time), subscribes to sips, battery and fill
+ * level, and reconnects whenever the bottle goes out of range and comes back.
  */
 @SuppressLint("MissingPermission") // every entry point checks hasPermission() first
 class BluetoothBottle(private val context: Context) : BottleConnection {
@@ -48,6 +48,13 @@ class BluetoothBottle(private val context: Context) : BottleConnection {
     private var scanning = false
     /** Whether the user wants the bottle connected; then lost connections are picked up again. */
     private var wanted = false
+    /** While the Bottle tab is open, scanning goes on to list the bottles in range. */
+    private var discovering = false
+    private val store = ChosenBottle.Store(context)
+    private var chosen = store.load()
+    /** Bottles seen while scanning, by address; the device is kept to connect to it later. */
+    private val found = mutableMapOf<String, Pair<BluetoothDevice, NearbyBottle>>()
+    private var autoChoicePending = false
 
     /** Android runs one GATT request at a time, so subscriptions and reads wait in line. */
     private val requests = ArrayDeque<(BluetoothGatt) -> Boolean>()
@@ -65,16 +72,41 @@ class BluetoothBottle(private val context: Context) : BottleConnection {
             return
         }
         _state.update { it.copy(link = BottleLink.CONNECTING) }
-        search()
+        updateScan()
+        connectIfFound()
     }
 
     override fun disconnect() {
         wanted = false
-        stopScan()
         gatt?.disconnect()
         gatt?.close()
         reset()
         _state.update { it.copy(link = BottleLink.DISCONNECTED) }
+        updateScan()
+    }
+
+    override fun choose(bottle: NearbyBottle) {
+        val choice = ChosenBottle(bottle.id, bottle.name)
+        store.save(choice)
+        chosen = choice
+        wanted = true
+        val current = gatt
+        if (current != null && current.device.address != bottle.id) {
+            current.disconnect()
+            current.close()
+            reset()
+            _state.update { it.copy(batteryPercent = null, charging = false, fillMl = null, capacityMl = null) }
+        }
+        _state.update {
+            it.copy(needsChoice = false, link = if (gatt != null) it.link else BottleLink.CONNECTING)
+        }
+        if (gatt == null) found[bottle.id]?.let { (device, seen) -> attach(device, seen.name) }
+        updateScan()
+    }
+
+    override fun setDiscovering(on: Boolean) {
+        discovering = on
+        updateScan()
     }
 
     /** Makes the bottle light up and beep. */
@@ -83,23 +115,79 @@ class BluetoothBottle(private val context: Context) : BottleConnection {
         enqueue { write(it, characteristic, byteArrayOf(BottleProtocol.RING)) }
     }
 
-    private fun search() {
-        if (!wanted || gatt != null || scanning || !hasPermission(context)) return
-        val scanner = adapter?.bluetoothLeScanner ?: return
-        val filter = ScanFilter.Builder().setServiceUuid(ParcelUuid(BottleProtocol.SERVICE)).build()
-        val settings = ScanSettings.Builder().setScanMode(ScanSettings.SCAN_MODE_LOW_LATENCY).build()
-        scanner.startScan(listOf(filter), settings, scanCallback)
-        scanning = true
+    // Scanning
+
+    /** Scans while a bottle is wanted but not connected, and while the Bottle tab lists the bottles in range. */
+    private fun updateScan() {
+        val shouldScan = hasPermission(context) && adapter?.isEnabled == true && (discovering || (wanted && gatt == null))
+        if (shouldScan && !scanning) {
+            val scanner = adapter?.bluetoothLeScanner ?: return
+            val filter = ScanFilter.Builder().setServiceUuid(ParcelUuid(BottleProtocol.SERVICE)).build()
+            val settings = ScanSettings.Builder().setScanMode(ScanSettings.SCAN_MODE_LOW_LATENCY).build()
+            scanner.startScan(listOf(filter), settings, scanCallback)
+            scanning = true
+            main.removeCallbacks(prune)
+            main.postDelayed(prune, PRUNE_EVERY_MS)
+        } else if (!shouldScan && scanning) {
+            if (hasPermission(context)) adapter?.bluetoothLeScanner?.stopScan(scanCallback)
+            scanning = false
+        }
     }
 
-    private fun stopScan() {
-        if (scanning && hasPermission(context)) adapter?.bluetoothLeScanner?.stopScan(scanCallback)
-        scanning = false
+    private fun discovered(result: ScanResult) {
+        val device = result.device
+        val name = result.scanRecord?.deviceName ?: device.name ?: BottleProtocol.LOCAL_NAME
+        found[device.address] = device to NearbyBottle(device.address, name, result.rssi, Instant.now())
+        publishNearby()
+        connectIfFound()
     }
 
-    private fun attach(device: BluetoothDevice) {
-        stopScan()
+    /** Connects to the chosen bottle once it is in range; without a choice, takes the only bottle in range. */
+    private fun connectIfFound() {
+        if (!wanted || gatt != null) return
+        val chosen = chosen
+        if (chosen == null) {
+            chooseAutomatically()
+            return
+        }
+        found.values.firstOrNull { (_, seen) -> chosen.matches(seen.id, seen.name) }
+            ?.let { (device, seen) -> attach(device, seen.name) }
+    }
+
+    /** The first time: looks around briefly, then connects if there is exactly one bottle, or asks which one. */
+    private fun chooseAutomatically() {
+        if (autoChoicePending || found.isEmpty()) return
+        autoChoicePending = true
+        main.postDelayed({
+            autoChoicePending = false
+            if (!wanted || chosen != null || gatt != null) return@postDelayed
+            val nearby = _state.value.nearby
+            if (nearby.size == 1) choose(nearby.single()) else _state.update { it.copy(needsChoice = nearby.size > 1) }
+        }, LOOK_AROUND_MS)
+    }
+
+    private val prune = object : Runnable {
+        override fun run() {
+            publishNearby()
+            if (scanning) main.postDelayed(this, PRUNE_EVERY_MS)
+        }
+    }
+
+    /** Drops bottles that went quiet and publishes the rest, strongest signal first. */
+    private fun publishNearby() {
+        val cutoff = Instant.now().minusMillis(FORGET_AFTER_MS)
+        val connected = gatt?.device?.address
+        found.entries.removeAll { (address, entry) -> entry.second.lastSeen.isBefore(cutoff) && address != connected }
+        val nearby = found.values.map { it.second }.sortedByDescending { it.rssi }
+        if (nearby != _state.value.nearby) _state.update { it.copy(nearby = nearby) }
+    }
+
+    // Connection
+
+    private fun attach(device: BluetoothDevice, name: String) {
         gatt = device.connectGatt(context, false, gattCallback, BluetoothDevice.TRANSPORT_LE)
+        _state.update { it.copy(id = device.address, name = name) }
+        updateScan()
     }
 
     private fun reset() {
@@ -114,7 +202,8 @@ class BluetoothBottle(private val context: Context) : BottleConnection {
         if (lostGatt != gatt) return
         reset()
         _state.update { it.copy(link = if (wanted) BottleLink.CONNECTING else BottleLink.DISCONNECTED) }
-        search()
+        updateScan()
+        connectIfFound()
     }
 
     private fun servicesFound(gatt: BluetoothGatt) {
@@ -135,13 +224,7 @@ class BluetoothBottle(private val context: Context) : BottleConnection {
                 BottleProtocol.COMMAND -> command = characteristic
             }
         }
-        _state.update {
-            it.copy(
-                name = gatt.device.name ?: BottleProtocol.LOCAL_NAME,
-                link = BottleLink.CONNECTED,
-                lastSync = Instant.now(),
-            )
-        }
+        _state.update { it.copy(link = BottleLink.CONNECTED, lastSync = Instant.now()) }
     }
 
     private fun received(characteristic: BluetoothGattCharacteristic, value: ByteArray) {
@@ -207,13 +290,13 @@ class BluetoothBottle(private val context: Context) : BottleConnection {
 
     private val scanCallback = object : ScanCallback() {
         override fun onScanResult(callbackType: Int, result: ScanResult) {
-            main.post { if (gatt == null && wanted) attach(result.device) }
+            main.post { discovered(result) }
         }
 
         override fun onScanFailed(errorCode: Int) {
             main.post {
                 scanning = false
-                main.postDelayed({ search() }, 3000)
+                main.postDelayed({ updateScan() }, 3000)
             }
         }
     }
@@ -283,6 +366,12 @@ class BluetoothBottle(private val context: Context) : BottleConnection {
     }
 
     companion object {
+        /** A bottle that wasn't heard from for this long is out of range. */
+        private const val FORGET_AFTER_MS = 8_000L
+        private const val PRUNE_EVERY_MS = 2_000L
+        /** How long to look around before taking the only bottle in range. */
+        private const val LOOK_AROUND_MS = 2_000L
+
         /** What the app has to ask for before it may scan and connect. */
         val permissions: Array<String> =
             if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.S) {

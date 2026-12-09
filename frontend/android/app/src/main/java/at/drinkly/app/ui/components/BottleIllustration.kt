@@ -8,6 +8,10 @@ import androidx.compose.ui.geometry.Offset
 import androidx.compose.ui.geometry.Size
 import androidx.compose.ui.graphics.Brush
 import androidx.compose.ui.graphics.Color
+import androidx.compose.ui.graphics.SolidColor
+import androidx.compose.ui.graphics.vector.ImageVector
+import androidx.compose.ui.graphics.vector.path
+import androidx.compose.ui.unit.dp
 
 /** A simple drawing of the Drinkly smart bottle. */
 @Composable
@@ -51,3 +55,27 @@ fun BottleIllustration(modifier: Modifier = Modifier, dimmed: Boolean = false) {
         )
     }
 }
+
+/** A filled bottle for the tab bar, drawn like Material's icons (24 × 24). */
+val BottleIcon: ImageVector = ImageVector.Builder("Bottle", 24.dp, 24.dp, 24f, 24f).apply {
+    path(fill = SolidColor(Color.Black)) {
+        // Cap
+        moveTo(9f, 2f)
+        lineTo(15f, 2f)
+        lineTo(15f, 4.5f)
+        lineTo(9f, 4.5f)
+        close()
+        // Neck and body
+        moveTo(10f, 5.5f)
+        lineTo(14f, 5.5f)
+        lineTo(14f, 6.6f)
+        curveTo(16f, 7.4f, 17f, 8.9f, 17f, 10.8f)
+        lineTo(17f, 20f)
+        curveTo(17f, 21.1f, 16.1f, 22f, 15f, 22f)
+        lineTo(9f, 22f)
+        curveTo(7.9f, 22f, 7f, 21.1f, 7f, 20f)
+        lineTo(7f, 10.8f)
+        curveTo(7f, 8.9f, 8f, 7.4f, 10f, 6.6f)
+        close()
+    }
+}.build()

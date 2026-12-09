@@ -10,6 +10,7 @@ import at.drinkly.app.bottle.BluetoothBottle
 import at.drinkly.app.bottle.BottleConnection
 import at.drinkly.app.bottle.BottleLink
 import at.drinkly.app.bottle.BottleState
+import at.drinkly.app.bottle.NearbyBottle
 import at.drinkly.app.bottle.SimulatedBottle
 import at.drinkly.app.data.Account
 import at.drinkly.app.data.AppSettings
@@ -108,7 +109,7 @@ class DrinklyViewModel(app: Application) : AndroidViewModel(app) {
     val suggestedName: StateFlow<String?> = _suggestedName.asStateFlow()
     // Emulators have no Bluetooth that reaches a bottle
     private val bottle: BottleConnection =
-        if (BluetoothBottle.isAvailable(app)) BluetoothBottle(app) else SimulatedBottle(viewModelScope)
+        if (BluetoothBottle.isAvailable(app)) BluetoothBottle(app) else SimulatedBottle(app, viewModelScope)
 
     /** Only the simulated bottle can be told to report a sip; a real one is drunk from. */
     val canSimulateSips: Boolean get() = bottle is SimulatedBottle
@@ -373,6 +374,12 @@ class DrinklyViewModel(app: Application) : AndroidViewModel(app) {
 
     /** Called once the Bluetooth permission was granted. */
     fun connectBottle() = bottle.connect()
+
+    /** Connects to [bottle] and remembers it as the user's own. */
+    fun chooseBottle(bottle: NearbyBottle) = this.bottle.choose(bottle)
+
+    /** While the Bottle tab is open, the app keeps listing the bottles in range. */
+    fun setBottleDiscovery(on: Boolean) = bottle.setDiscovering(on)
 
     fun simulateSip(milliliters: Int) {
         (bottle as? SimulatedBottle)?.simulateSip(milliliters)

@@ -1,0 +1,210 @@
+package at.drinkly.app.ui.screens
+
+import androidx.compose.foundation.background
+import androidx.compose.foundation.clickable
+import androidx.compose.foundation.layout.Arrangement
+import androidx.compose.foundation.layout.Box
+import androidx.compose.foundation.layout.Column
+import androidx.compose.foundation.layout.Row
+import androidx.compose.foundation.layout.Spacer
+import androidx.compose.foundation.layout.fillMaxSize
+import androidx.compose.foundation.layout.fillMaxWidth
+import androidx.compose.foundation.layout.height
+import androidx.compose.foundation.layout.navigationBarsPadding
+import androidx.compose.foundation.layout.padding
+import androidx.compose.foundation.layout.size
+import androidx.compose.foundation.layout.statusBarsPadding
+import androidx.compose.foundation.layout.width
+import androidx.compose.foundation.rememberScrollState
+import androidx.compose.foundation.shape.CircleShape
+import androidx.compose.foundation.shape.RoundedCornerShape
+import androidx.compose.foundation.verticalScroll
+import androidx.compose.material.icons.Icons
+import androidx.compose.material.icons.automirrored.rounded.VolumeUp
+import androidx.compose.material.icons.rounded.CheckCircle
+import androidx.compose.material.icons.rounded.TouchApp
+import androidx.compose.material3.Button
+import androidx.compose.material3.CircularProgressIndicator
+import androidx.compose.material3.Icon
+import androidx.compose.material3.OutlinedButton
+import androidx.compose.material3.Text
+import androidx.compose.runtime.Composable
+import androidx.compose.runtime.DisposableEffect
+import androidx.compose.ui.Alignment
+import androidx.compose.ui.Modifier
+import androidx.compose.ui.draw.clip
+import androidx.compose.ui.graphics.Color
+import androidx.compose.ui.semantics.Role
+import androidx.compose.ui.semantics.selected
+import androidx.compose.ui.semantics.semantics
+import androidx.compose.ui.text.font.FontWeight
+import androidx.compose.ui.unit.dp
+import androidx.compose.ui.unit.sp
+import at.drinkly.app.bottle.BottleLink
+import at.drinkly.app.bottle.NearbyBottle
+import at.drinkly.app.data.liters
+import at.drinkly.app.ui.Dashboard
+import at.drinkly.app.ui.components.BottleIcon
+import at.drinkly.app.ui.components.BottleIllustration
+import at.drinkly.app.ui.components.SectionCard
+import at.drinkly.app.ui.theme.DrinklyColors
+import java.time.Instant
+
+private enum class RowState { OTHER, CONNECTING, CONNECTED }
+
+/** Everything about the bottle: its state, connecting, finding it, and choosing it among the bottles in range. */
+@Composable
+fun BottleScreen(
+    d: Dashboard,
+    onToggle: () -> Unit,
+    onChoose: (NearbyBottle) -> Unit,
+    onDiscovering: (Boolean) -> Unit,
+    /** Only for the simulated bottle. */
+    onSimulateSip: ((Int) -> Unit)?,
+    /** Only for a bottle over Bluetooth. */
+    onRingBottle: (() -> Unit)?,
+) {
+    // While this tab is open, the app keeps listing the bottles in range
+    DisposableEffect(Unit) {
+        onDiscovering(true)
+        onDispose { onDiscovering(false) }
+    }
+
+    Column(
+        Modifier
+            .fillMaxSize()
+            .verticalScroll(rememberScrollState())
+            .statusBarsPadding()
+            .navigationBarsPadding()
+            .padding(horizontal = 20.dp)
+            .padding(top = 16.dp, bottom = 110.dp),
+        verticalArrangement = Arrangement.spacedBy(14.dp),
+    ) {
+        StatusCard(d, onToggle, onSimulateSip, onRingBottle)
+        NearbyCard(d, onChoose)
+    }
+}
+
+@Composable
+private fun StatusCard(d: Dashboard, onToggle: () -> Unit, onSimulateSip: ((Int) -> Unit)?, onRingBottle: (() -> Unit)?) {
+    val bottle = d.bottle
+    val connected = bottle.link == BottleLink.CONNECTED
+    val status = when (bottle.link) {
+        BottleLink.CONNECTED -> listOfNotNull(
+            "Connected",
+            bottle.batteryPercent?.let { "Battery $it%" + if (bottle.charging) " (charging)" else "" },
+        ).joinToString(" · ")
+        BottleLink.CONNECTING -> if (bottle.needsChoice) "Choose your bottle below" else "Looking for your bottle…"
+        BottleLink.DISCONNECTED -> "Not connected"
+    }
+    SectionCard {
+        Row(verticalAlignment = Alignment.CenterVertically) {
+            BottleIllustration(Modifier.size(width = 40.dp, height = 100.dp), dimmed = !connected)
+            Spacer(Modifier.width(18.dp))
+            Column(verticalArrangement = Arrangement.spacedBy(4.dp)) {
+                Text(bottle.name, fontSize = 20.sp, fontWeight = FontWeight.SemiBold, color = DrinklyColors.Ink)
+                Text(status, fontSize = 13.sp, color = DrinklyColors.Muted)
+                val fill = bottle.fillMl
+                if (connected && fill != null) {
+                    Text(
+                        bottle.capacityMl?.let { "${liters(fill)} of ${liters(it)} left" } ?: "${liters(fill)} left",
+                        fontSize = 13.sp, color = DrinklyColors.Muted,
+                    )
+                }
+            }
+        }
+        Spacer(Modifier.height(14.dp))
+        Button(onClick = onToggle, modifier = Modifier.fillMaxWidth()) {
+            Text(if (bottle.link == BottleLink.DISCONNECTED) "Connect" else "Disconnect", fontWeight = FontWeight.SemiBold)
+        }
+        if (connected && onRingBottle != null) {
+            Spacer(Modifier.height(10.dp))
+            OutlinedButton(onClick = onRingBottle, modifier = Modifier.fillMaxWidth()) {
+                Icon(Icons.AutoMirrored.Rounded.VolumeUp, contentDescription = null, modifier = Modifier.size(18.dp))
+                Spacer(Modifier.width(8.dp))
+                Text("Find my bottle")
+            }
+        }
+        if (connected && onSimulateSip != null) {
+            Spacer(Modifier.height(10.dp))
+            OutlinedButton(onClick = { onSimulateSip(250) }, modifier = Modifier.fillMaxWidth()) {
+                Text("Simulate a ${liters(250)} sip")
+            }
+        }
+    }
+}
+
+@Composable
+private fun NearbyCard(d: Dashboard, onChoose: (NearbyBottle) -> Unit) {
+    val bottle = d.bottle
+    // The connected bottle may stop advertising, so it's listed even when the scan doesn't see it
+    val current = if (bottle.link == BottleLink.DISCONNECTED) null else bottle.id
+    val rows = bottle.nearby.toMutableList()
+    if (current != null && rows.none { it.id == current }) {
+        rows.add(0, NearbyBottle(current, bottle.name, 0, Instant.now()))
+    }
+
+    SectionCard("Bottles nearby") {
+        if (bottle.needsChoice) {
+            Row(verticalAlignment = Alignment.CenterVertically) {
+                Icon(Icons.Rounded.TouchApp, contentDescription = null, tint = DrinklyColors.Blue, modifier = Modifier.size(18.dp))
+                Spacer(Modifier.width(6.dp))
+                Text("Several bottles are in range. Tap yours.", fontSize = 13.sp, fontWeight = FontWeight.SemiBold, color = DrinklyColors.Blue)
+            }
+            Spacer(Modifier.height(6.dp))
+        }
+        if (rows.isEmpty()) {
+            Row(Modifier.padding(vertical = 6.dp), verticalAlignment = Alignment.CenterVertically) {
+                CircularProgressIndicator(Modifier.size(18.dp), strokeWidth = 2.dp)
+                Spacer(Modifier.width(10.dp))
+                Text("Looking for bottles…", color = DrinklyColors.Muted)
+            }
+        }
+        rows.forEach { row ->
+            val state = when {
+                row.id != current -> RowState.OTHER
+                bottle.link == BottleLink.CONNECTED -> RowState.CONNECTED
+                else -> RowState.CONNECTING
+            }
+            NearbyRow(row, state, onChoose = { onChoose(row) })
+        }
+    }
+}
+
+@Composable
+private fun NearbyRow(bottle: NearbyBottle, state: RowState, onChoose: () -> Unit) {
+    val other = state == RowState.OTHER
+    Row(
+        Modifier
+            .fillMaxWidth()
+            .clip(RoundedCornerShape(16.dp))
+            .clickable(enabled = other, role = Role.Button, onClickLabel = "Connect", onClick = onChoose)
+            .semantics { selected = state == RowState.CONNECTED }
+            .padding(vertical = 8.dp),
+        verticalAlignment = Alignment.CenterVertically,
+    ) {
+        Box(
+            Modifier.size(40.dp).clip(CircleShape).background(if (other) DrinklyColors.Sky else DrinklyColors.Blue),
+            contentAlignment = Alignment.Center,
+        ) {
+            Icon(BottleIcon, contentDescription = null, tint = if (other) DrinklyColors.Blue else Color.White, modifier = Modifier.size(22.dp))
+        }
+        Spacer(Modifier.width(14.dp))
+        Column(Modifier.weight(1f)) {
+            Text(bottle.name, fontWeight = FontWeight.SemiBold, color = DrinklyColors.Ink)
+            Text(
+                when (state) {
+                    RowState.CONNECTED -> "Your bottle"
+                    RowState.CONNECTING -> "Connecting…"
+                    RowState.OTHER -> bottle.signal
+                },
+                fontSize = 13.sp, color = DrinklyColors.Muted,
+            )
+        }
+        when (state) {
+            RowState.CONNECTED -> Icon(Icons.Rounded.CheckCircle, contentDescription = null, tint = DrinklyColors.Blue)
+            RowState.CONNECTING -> CircularProgressIndicator(Modifier.size(20.dp), strokeWidth = 2.dp)
+            RowState.OTHER -> Text("Connect", fontSize = 14.sp, fontWeight = FontWeight.SemiBold, color = DrinklyColors.Blue)
+        }
+    }
+}

@@ -320,13 +320,13 @@ private fun StreakChip(streak: Int) {
     }
 }
 
-/** The bottle's connection and battery in one pill; tap to connect or disconnect. */
+/** The bottle's connection and battery in one pill; tap to open the Bottle tab. */
 @Composable
 private fun BottlePill(bottle: BottleState, onClick: () -> Unit) {
     val connected = bottle.link == BottleLink.CONNECTED
     val text = when (bottle.link) {
         BottleLink.CONNECTED -> listOfNotNull("Paired", bottle.batteryPercent?.let { "$it %" }).joinToString(" · ")
-        BottleLink.CONNECTING -> "Pairing…"
+        BottleLink.CONNECTING -> if (bottle.needsChoice) "Choose bottle" else "Pairing…"
         BottleLink.DISCONNECTED -> "Bottle off"
     }
     val shape = RoundedCornerShape(50)
@@ -337,7 +337,7 @@ private fun BottlePill(bottle: BottleState, onClick: () -> Unit) {
             .background(DrinklyColors.Card)
             .padding(horizontal = 12.dp, vertical = 9.dp)
             .clearAndSetSemantics {
-                contentDescription = "${bottle.name}: $text, tap to " + if (bottle.link == BottleLink.DISCONNECTED) "connect" else "disconnect"
+                contentDescription = "${bottle.name}: $text, tap to open the Bottle tab"
             },
         verticalAlignment = Alignment.CenterVertically,
         horizontalArrangement = Arrangement.spacedBy(6.dp),

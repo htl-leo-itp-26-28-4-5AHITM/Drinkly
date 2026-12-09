@@ -10,14 +10,15 @@ Signed out, both apps show a card to sign up with email or continue with Google,
 with "Already have an account?" leading to the login form. A new account is then asked
 "How should we call you?" before the tabs appear.
 
-Both apps have the same four tabs:
+Both apps have the same five tabs:
 
 | Tab | Content |
 | --- | --- |
 | Today | Today's intake, hydration status (shown by color), streak, bottle connection and battery |
 | Activity | 7/30-day chart, average, best day, goal days, longest streak, recent drinks |
+| Bottle | The bottle's connection, battery and fill level, find my bottle, and the bottles in range to choose yours from |
 | Reminders | Reminder plans (off / every 3 h / 2 h / 1 h), active hours, "only when I'm behind" |
-| Profile | Edit Profile (name, email, password), daily goal (with a weight-based suggestion), bottle, appearance, developer settings (backend address), log out |
+| Profile | Edit Profile (name, email, password), daily goal (with a weight-based suggestion), appearance, developer settings (backend address), log out |
 
 The hydration status compares today's intake with the share of the goal that should be done by now,
 spread evenly over the active hours: blue = on track, amber = slightly behind, orange = behind, green = goal reached.
@@ -40,9 +41,14 @@ the Profile tab):
 The app receives the bottle's data over Bluetooth and forwards every sip to the backend.
 The Bluetooth (GATT) profile is described in [`../bottle-simulator`](../bottle-simulator/README.md).
 
+When several bottles are in range, the Bottle tab lists them and the app remembers the one you
+choose; it then only connects to that one. The first time, a single bottle in range is taken
+automatically.
+
 Both apps use `BluetoothBottle` on a real phone. Without bottle hardware, run the Mac bottle
 simulator in `../bottle-simulator`. The iOS Simulator and Android emulators can't reach a bottle
-and use `SimulatedBottle` instead (Profile → Bottle → "Simulate a 250 ml sip").
+and use `SimulatedBottle` instead, which offers two demo bottles to choose from (Bottle →
+"Simulate a 250 ml sip").
 
 ## Run
 

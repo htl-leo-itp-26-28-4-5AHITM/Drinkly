@@ -22,7 +22,6 @@ import androidx.compose.material.icons.Icons
 import androidx.compose.material.icons.rounded.AccountCircle
 import androidx.compose.material.icons.rounded.Add
 import androidx.compose.material.icons.rounded.Remove
-import androidx.compose.material3.Button
 import androidx.compose.material3.FilledTonalIconButton
 import androidx.compose.material3.Icon
 import androidx.compose.material3.OutlinedButton
@@ -52,12 +51,10 @@ import androidx.compose.ui.text.style.TextAlign
 import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
 import at.drinkly.app.data.liters
-import at.drinkly.app.bottle.BottleLink
 import at.drinkly.app.data.AppSettings
 import at.drinkly.app.data.Appearance
 import at.drinkly.app.data.Hydration
 import at.drinkly.app.ui.Dashboard
-import at.drinkly.app.ui.components.BottleIllustration
 import at.drinkly.app.ui.components.CommitTextField
 import at.drinkly.app.ui.components.DeveloperSettingsCard
 import at.drinkly.app.ui.components.PillPicker
@@ -72,11 +69,6 @@ import kotlin.math.roundToInt
 fun ProfileScreen(
     d: Dashboard,
     onUpdate: ((AppSettings) -> AppSettings) -> Unit,
-    onToggleBottle: () -> Unit,
-    /** Only for the simulated bottle. */
-    onSimulateSip: ((Int) -> Unit)?,
-    /** Only for a bottle over Bluetooth. */
-    onRingBottle: (() -> Unit)?,
     onSaveProfile: suspend (name: String?, email: String?) -> Unit,
     onChangePassword: suspend (current: String, new: String) -> Unit,
     onLogout: () -> Unit,
@@ -146,43 +138,6 @@ fun ProfileScreen(
 
         SectionCard("Goal over time") {
             GoalHistoryChart(d, Modifier.fillMaxWidth().height(130.dp))
-        }
-
-        SectionCard("Bottle") {
-            Row(verticalAlignment = Alignment.CenterVertically) {
-                BottleIllustration(Modifier.size(width = 28.dp, height = 70.dp), dimmed = d.bottle.link != BottleLink.CONNECTED)
-                Spacer(Modifier.width(14.dp))
-                Column(Modifier.weight(1f)) {
-                    Text(d.bottle.name, fontWeight = FontWeight.SemiBold, color = DrinklyColors.Ink)
-                    Text(
-                        when (d.bottle.link) {
-                            BottleLink.CONNECTED -> listOfNotNull(
-                                "Paired",
-                                "battery ${d.bottle.batteryPercent ?: 0}%" + if (d.bottle.charging) " (charging)" else "",
-                                d.bottle.fillMl?.let { "${liters(it)} left" },
-                            ).joinToString(" · ")
-                            BottleLink.CONNECTING -> "Pairing…"
-                            BottleLink.DISCONNECTED -> "Not connected"
-                        },
-                        fontSize = 13.sp, color = DrinklyColors.Muted,
-                    )
-                }
-                Button(onClick = onToggleBottle) {
-                    Text(if (d.bottle.link == BottleLink.DISCONNECTED) "Connect" else "Disconnect")
-                }
-            }
-            if (d.bottle.link == BottleLink.CONNECTED && onSimulateSip != null) {
-                Spacer(Modifier.height(10.dp))
-                OutlinedButton(onClick = { onSimulateSip(250) }, modifier = Modifier.fillMaxWidth()) {
-                    Text("Simulate a ${liters(250)} sip")
-                }
-            }
-            if (d.bottle.link == BottleLink.CONNECTED && onRingBottle != null) {
-                Spacer(Modifier.height(10.dp))
-                OutlinedButton(onClick = onRingBottle, modifier = Modifier.fillMaxWidth()) {
-                    Text("Find my bottle")
-                }
-            }
         }
 
         SectionCard("Appearance") {

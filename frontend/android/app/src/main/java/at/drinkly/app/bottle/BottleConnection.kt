@@ -1,5 +1,7 @@
 package at.drinkly.app.bottle
 
+import android.content.Context
+import androidx.core.content.edit
 import kotlinx.coroutines.flow.SharedFlow
 import kotlinx.coroutines.flow.StateFlow
 import java.time.Instant
@@ -8,6 +10,8 @@ enum class BottleLink { DISCONNECTED, CONNECTING, CONNECTED }
 
 data class BottleState(
     val name: String = "Drinkly Bottle",
+    /** Which bottle is connected (or being connected), see [NearbyBottle.id]. */
+    val id: String? = null,
     val link: BottleLink = BottleLink.DISCONNECTED,
     val batteryPercent: Int? = null,
     val charging: Boolean = false,
@@ -15,7 +19,47 @@ data class BottleState(
     val fillMl: Int? = null,
     val capacityMl: Int? = null,
     val lastSync: Instant? = null,
+    /** Drinkly bottles in range, strongest signal first. */
+    val nearby: List<NearbyBottle> = emptyList(),
+    /** Several bottles are in range and none was chosen yet, so the app can't tell which one is yours. */
+    val needsChoice: Boolean = false,
 )
+
+/** A Drinkly bottle seen while scanning. Bottles advertise "Drinkly Bottle" plus a short id of their own. */
+data class NearbyBottle(
+    /** The bottle's Bluetooth address. */
+    val id: String,
+    val name: String,
+    /** Signal strength in dBm; closer to 0 is closer. */
+    val rssi: Int,
+    val lastSeen: Instant,
+) {
+    val signal: String
+        get() = when {
+            rssi >= -60 -> "Right here"
+            rssi >= -75 -> "Nearby"
+            else -> "Further away"
+        }
+}
+
+/** The bottle the user picked. The app only connects to it, so a friend's bottle next to it is left alone. */
+data class ChosenBottle(val id: String, val name: String) {
+    /** The address may change (some bottles use private addresses); a name with the bottle's own id still identifies it. */
+    fun matches(id: String, name: String?): Boolean =
+        id == this.id || (name == this.name && name != BottleProtocol.LOCAL_NAME)
+
+    /** Kept in the app's private SharedPreferences. */
+    class Store(context: Context) {
+        private val prefs = context.getSharedPreferences("drinkly-bottle", Context.MODE_PRIVATE)
+
+        fun load(): ChosenBottle? {
+            val id = prefs.getString("id", null) ?: return null
+            return ChosenBottle(id, prefs.getString("name", null).orEmpty())
+        }
+
+        fun save(bottle: ChosenBottle) = prefs.edit { putString("id", bottle.id).putString("name", bottle.name) }
+    }
+}
 
 /**
  * Warns once when the bottle's battery drops to 15 % and once more at 3 %.
@@ -55,4 +99,10 @@ interface BottleConnection {
 
     fun connect()
     fun disconnect()
+
+    /** Connects to [bottle] from [BottleState.nearby] and remembers it as yours. */
+    fun choose(bottle: NearbyBottle)
+
+    /** While on, keeps looking for bottles even when one is connected, to list the others (the Bottle tab). */
+    fun setDiscovering(on: Boolean)
 }
