@@ -51,6 +51,21 @@ extension Color {
     }
 }
 
+extension Appearance {
+    /// Overrides the mode of every window, so sheets and popovers follow it too.
+    @MainActor
+    func apply() {
+        let style: UIUserInterfaceStyle = switch self {
+        case .system: .unspecified
+        case .light: .light
+        case .dark: .dark
+        }
+        for case let scene as UIWindowScene in UIApplication.shared.connectedScenes {
+            scene.windows.forEach { $0.overrideUserInterfaceStyle = style }
+        }
+    }
+}
+
 extension HydrationStatus {
     /// Main color for the status, used for the big number. In light mode the less you drank, the paler;
     /// on dark water it works the other way round: the more you drank, the brighter.

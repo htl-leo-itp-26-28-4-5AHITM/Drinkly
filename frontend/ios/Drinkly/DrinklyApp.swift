@@ -14,6 +14,7 @@ struct DrinklyApp: App {
         WindowGroup {
             ContentView()
                 .environmentObject(model)
+                .onChange(of: model.settings.appearance, initial: true) { _, appearance in appearance.apply() }
         }
         .onChange(of: scenePhase) { old, phase in
             if phase == .active { model.refresh() }

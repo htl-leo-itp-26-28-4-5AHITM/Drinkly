@@ -5,15 +5,18 @@ import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.darkColorScheme
 import androidx.compose.material3.lightColorScheme
 import androidx.compose.runtime.Composable
+import androidx.compose.runtime.getValue
+import androidx.compose.runtime.mutableStateOf
+import androidx.compose.runtime.setValue
 import androidx.compose.ui.graphics.Color
 import at.drinkly.app.data.HydrationStatus
 
 /**
- * The app's colors, light or dark like the system. [DrinklyTheme] picks the set; switching the
- * system mode recreates the activity, so everything is drawn again with the new colors.
+ * The app's colors, light or dark. [DrinklyTheme] picks the set; [dark] is Compose state,
+ * so everything that reads a color is drawn again when it changes.
  */
 object DrinklyColors {
-    var dark = false
+    var dark by mutableStateOf(false)
         internal set
 
     private fun pick(light: Long, night: Long) = Color(if (dark) night else light)
@@ -36,12 +39,18 @@ object DrinklyColors {
     // Cards, sheets and pills on top of the page
     val Card get() = pick(0xFFFFFFFF, 0xFF18222E)
     val Shadow get() = pick(0xFF2B4775, 0xFF000000)
+
+    // Text where the light water of the Today screen covers it: the light mode colors, in dark mode too
+    val NavyOnWater = Color(0xFF2B4775)
+    val MutedOnWater = Color(0xFF5D6F86)
+    val BlueOnWater = Color(0xFF1F7AC6)
+    val RedOnWater = Color(0xFFD64545)
 }
 
 /** Everything is blue: the less you drank, the paler it gets. Main color for the big number and the status icon. */
 val HydrationStatus.accent: Color
     get() = if (DrinklyColors.dark) {
-        // On dark water it works the other way round: the more you drank, the brighter
+        // On the dark page it works the other way round: the more you drank, the brighter
         when (this) {
             HydrationStatus.BEHIND -> Color(0xFF6E9FCB)
             HydrationStatus.SLIGHTLY_BEHIND -> Color(0xFF7FB5E4)
@@ -50,33 +59,27 @@ val HydrationStatus.accent: Color
             HydrationStatus.TOO_MUCH -> Color(0xFFD6EAFC)
         }
     } else {
-        when (this) {
-            HydrationStatus.BEHIND -> Color(0xFF4A9EDB)
-            HydrationStatus.SLIGHTLY_BEHIND -> Color(0xFF2F8AD0)
-            HydrationStatus.ON_TRACK -> DrinklyColors.Blue
-            HydrationStatus.GOAL_REACHED -> DrinklyColors.DeepBlue
-            HydrationStatus.TOO_MUCH -> DrinklyColors.Navy
-        }
+        accentOnWater
     }
 
-/** Color of the water surface on the Today screen; it gets deeper towards the bottom. */
+/** [accent] where the light water covers it: the light mode blues, in dark mode too. */
+val HydrationStatus.accentOnWater: Color
+    get() = when (this) {
+        HydrationStatus.BEHIND -> Color(0xFF4A9EDB)
+        HydrationStatus.SLIGHTLY_BEHIND -> Color(0xFF2F8AD0)
+        HydrationStatus.ON_TRACK -> Color(0xFF1F7AC6)
+        HydrationStatus.GOAL_REACHED -> Color(0xFF135A9C)
+        HydrationStatus.TOO_MUCH -> Color(0xFF2B4775)
+    }
+
+/** Color of the water surface on the Today screen; it gets deeper towards the bottom. Light blue in both modes. */
 val HydrationStatus.water: Color
-    get() = if (DrinklyColors.dark) {
-        when (this) {
-            HydrationStatus.BEHIND -> Color(0xFF132C46)
-            HydrationStatus.SLIGHTLY_BEHIND -> Color(0xFF15324F)
-            HydrationStatus.ON_TRACK -> Color(0xFF173959)
-            HydrationStatus.GOAL_REACHED -> Color(0xFF1A4064)
-            HydrationStatus.TOO_MUCH -> Color(0xFF1D4770)
-        }
-    } else {
-        when (this) {
-            HydrationStatus.BEHIND -> Color(0xFFD4ECFA)
-            HydrationStatus.SLIGHTLY_BEHIND -> Color(0xFFC2E3F8)
-            HydrationStatus.ON_TRACK -> Color(0xFFADD7F4)
-            HydrationStatus.GOAL_REACHED -> Color(0xFF9ACDF1)
-            HydrationStatus.TOO_MUCH -> Color(0xFF8DC1EA)
-        }
+    get() = when (this) {
+        HydrationStatus.BEHIND -> Color(0xFFD4ECFA)
+        HydrationStatus.SLIGHTLY_BEHIND -> Color(0xFFC2E3F8)
+        HydrationStatus.ON_TRACK -> Color(0xFFADD7F4)
+        HydrationStatus.GOAL_REACHED -> Color(0xFF9ACDF1)
+        HydrationStatus.TOO_MUCH -> Color(0xFF8DC1EA)
     }
 
 @Composable

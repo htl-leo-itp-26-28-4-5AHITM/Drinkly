@@ -3,6 +3,7 @@ import SwiftUI
 
 struct ProfileView: View {
     @EnvironmentObject private var model: AppModel
+    @State private var showDeveloper = false
 
     var body: some View {
         let settings = model.settings
@@ -23,9 +24,6 @@ struct ProfileView: View {
 
                 Card(title: "Name") {
                     CommitTextField(value: settings.username) { model.settings.username = $0 }
-                    Text("Your drinks are stored under this name in the backend.")
-                        .font(.footnote)
-                        .foregroundStyle(Theme.muted)
                 }
 
                 Card(title: "Daily goal") {
@@ -63,9 +61,6 @@ struct ProfileView: View {
 
                 Card(title: "Goal over time") {
                     GoalHistoryChart(history: model.goalHistory, current: settings.goalMl, today: model.now)
-                    Text(goalHistoryText)
-                        .font(.footnote)
-                        .foregroundStyle(Theme.muted)
                 }
 
                 Card(title: "Bottle") {
@@ -96,18 +91,41 @@ struct ProfileView: View {
                         }
                         .secondaryCapsuleButton()
                     }
-                    Text(model.canSimulateSips
-                         ? "Demo mode: the bottle is simulated because there's no Bluetooth here."
-                         : "Connects over Bluetooth to a Drinkly bottle nearby, or to the bottle simulator on a Mac.")
-                        .font(.caption)
-                        .foregroundStyle(Theme.muted)
                 }
 
-                Card(title: "Server") {
-                    CommitTextField(value: settings.backendUrl, isURL: true) { model.settings.backendUrl = $0 }
-                    HStack(spacing: 8) {
-                        Circle().fill(serverColor).frame(width: 8, height: 8)
-                        Text(serverText).font(.footnote).foregroundStyle(Theme.muted)
+                Card(title: "Appearance") {
+                    Picker("Appearance", selection: $model.settings.appearance) {
+                        ForEach(Appearance.allCases) { Text($0.title).tag($0) }
+                    }
+                    .pickerStyle(.segmented)
+                }
+
+                Card {
+                    Button {
+                        withAnimation(.snappy) { showDeveloper.toggle() }
+                    } label: {
+                        HStack {
+                            Text("Developer Settings")
+                                .font(.footnote.weight(.semibold))
+                                .foregroundStyle(Theme.muted)
+                            Spacer()
+                            Image(systemName: "chevron.down")
+                                .font(.footnote.weight(.semibold))
+                                .foregroundStyle(Theme.muted)
+                                .rotationEffect(.degrees(showDeveloper ? 180 : 0))
+                        }
+                        .contentShape(Rectangle())
+                    }
+                    .buttonStyle(.plain)
+                    .accessibilityValue(showDeveloper ? "Expanded" : "Collapsed")
+
+                    if showDeveloper {
+                        Text("Server").fontWeight(.semibold).foregroundStyle(Theme.ink)
+                        CommitTextField(value: settings.backendUrl, isURL: true) { model.settings.backendUrl = $0 }
+                        HStack(spacing: 8) {
+                            Circle().fill(serverColor).frame(width: 8, height: 8)
+                            Text(serverText).font(.footnote).foregroundStyle(Theme.muted)
+                        }
                     }
                 }
             }
@@ -116,15 +134,6 @@ struct ProfileView: View {
             .padding(.bottom, 16)
         }
         .scrollDismissesKeyboard(.interactively)
-    }
-
-    private var goalHistoryText: String {
-        let history = model.goalHistory
-        guard history.count > 1, let last = history.last else {
-            return "Your goal hasn't changed yet. When you change it, this line shows what it was before."
-        }
-        let previous = history[history.count - 2].goalMl
-        return "Changed from \(Liters.text(previous)) to \(Liters.text(last.goalMl)) on \(last.day.formatted(.dateTime.day().month(.wide)))."
     }
 
     private var bottleStatus: String {

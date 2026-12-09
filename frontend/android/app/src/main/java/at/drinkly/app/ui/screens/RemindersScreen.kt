@@ -173,10 +173,7 @@ private fun PlanCard(plan: ReminderPlan, selected: Boolean, onClick: () -> Unit)
                 .padding(10.dp),
         )
         Spacer(Modifier.width(14.dp))
-        Column(Modifier.weight(1f)) {
-            Text(plan.title, fontWeight = FontWeight.SemiBold, color = DrinklyColors.Ink)
-            Text(plan.description, fontSize = 13.sp, color = DrinklyColors.Muted)
-        }
+        Text(plan.title, Modifier.weight(1f), fontWeight = FontWeight.SemiBold, color = DrinklyColors.Ink)
         RadioButton(selected = selected, onClick = null)
     }
 }

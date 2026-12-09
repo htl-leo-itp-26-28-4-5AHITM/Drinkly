@@ -25,6 +25,11 @@ class SettingsStore(context: Context) {
     /** The first time the app was opened today, used to detect when the day started. */
     val firstActive: StateFlow<LocalDateTime?> = _firstActive.asStateFlow()
 
+    /** The lowest battery level the bottle was already warned about, see [at.drinkly.app.bottle.BatteryWarning]. */
+    var batteryWarned: Int?
+        get() = prefs.getInt("batteryWarned", 0).takeIf { it > 0 }
+        set(value) = prefs.edit { if (value == null) remove("batteryWarned") else putInt("batteryWarned", value) }
+
     fun update(transform: (AppSettings) -> AppSettings) {
         val before = _settings.value
         val next = transform(before)
@@ -39,6 +44,7 @@ class SettingsStore(context: Context) {
             putInt("sleepHour", next.sleepHour)
             putBoolean("onlyWhenBehind", next.onlyWhenBehind)
             putBoolean("startOnWakeUp", next.startOnWakeUp)
+            putString("appearance", next.appearance.name)
         }
         if (before.goalMl != next.goalMl) {
             _goalHistory.value = Hydration.recordGoal(next.goalMl, LocalDate.now(), _goalHistory.value)
@@ -69,6 +75,9 @@ class SettingsStore(context: Context) {
             sleepHour = prefs.getInt("sleepHour", d.sleepHour),
             onlyWhenBehind = prefs.getBoolean("onlyWhenBehind", d.onlyWhenBehind),
             startOnWakeUp = prefs.getBoolean("startOnWakeUp", d.startOnWakeUp),
+            appearance = prefs.getString("appearance", null)
+                ?.let { name -> Appearance.entries.firstOrNull { it.name == name } }
+                ?: d.appearance,
         )
     }
 

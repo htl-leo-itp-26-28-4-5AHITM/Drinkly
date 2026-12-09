@@ -4,12 +4,14 @@ import android.app.Application
 import androidx.lifecycle.AndroidViewModel
 import androidx.lifecycle.viewModelScope
 import at.drinkly.app.data.liters
+import at.drinkly.app.bottle.BatteryWarning
 import at.drinkly.app.bottle.BluetoothBottle
 import at.drinkly.app.bottle.BottleConnection
 import at.drinkly.app.bottle.BottleLink
 import at.drinkly.app.bottle.BottleState
 import at.drinkly.app.bottle.SimulatedBottle
 import at.drinkly.app.data.AppSettings
+import at.drinkly.app.data.Appearance
 import at.drinkly.app.data.DrinkEntry
 import at.drinkly.app.data.DrinklyApi
 import at.drinkly.app.data.GoalChange
@@ -105,6 +107,9 @@ class DrinklyViewModel(app: Application) : AndroidViewModel(app) {
     /** Freshly saved drinks, for the "Added 0.25 L · Undo" notice. */
     val added: SharedFlow<AddedDrink> = _added.asSharedFlow()
 
+    val appearance: StateFlow<Appearance> =
+        store.settings.map { it.appearance }.stateIn(viewModelScope, SharingStarted.Eagerly, store.current.appearance)
+
     private val profile = combine(store.settings, store.goalHistory, store.firstActive, ::Profile)
 
     val dashboard: StateFlow<Dashboard> =
@@ -139,6 +144,10 @@ class DrinklyViewModel(app: Application) : AndroidViewModel(app) {
                     }
                 }
             }
+        }
+
+        viewModelScope.launch {
+            bottle.state.collect(::checkBattery)
         }
 
         // Sips measured by the bottle go straight to the backend
@@ -223,6 +232,20 @@ class DrinklyViewModel(app: Application) : AndroidViewModel(app) {
     fun sendTestReminder() {
         val d = dashboard.value
         ReminderWorker.notify(getApplication(), "Time for a sip", "You're at ${d.todayMl} of ${d.settings.goalMl} ml today.")
+    }
+
+    private fun checkBattery(state: BottleState) {
+        val percent = state.batteryPercent ?: return
+        if (state.link != BottleLink.CONNECTED) return
+        val result = BatteryWarning.check(percent, state.charging, store.batteryWarned)
+        store.batteryWarned = result.warned
+        val level = result.warn ?: return
+        val (title, text) = if (level <= 3) {
+            "Bottle battery almost empty" to "Your Drinkly bottle is at $percent%. Charge it now so no sips get lost."
+        } else {
+            "Bottle battery low" to "Your Drinkly bottle is at $percent%. Charge it soon."
+        }
+        ReminderWorker.notify(getApplication(), title, text, ReminderScheduler.BATTERY_CHANNEL_ID, ReminderWorker.BATTERY_ID)
     }
 
     private suspend fun load() {

@@ -17,8 +17,6 @@ import androidx.compose.foundation.layout.size
 import androidx.compose.foundation.layout.statusBarsPadding
 import androidx.compose.foundation.layout.width
 import androidx.compose.foundation.rememberScrollState
-import androidx.compose.foundation.selection.selectable
-import androidx.compose.foundation.selection.selectableGroup
 import androidx.compose.foundation.shape.CircleShape
 import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.foundation.verticalScroll
@@ -46,7 +44,6 @@ import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.graphics.Path
 import androidx.compose.ui.graphics.PathEffect
 import androidx.compose.ui.graphics.drawscope.Stroke
-import androidx.compose.ui.semantics.Role
 import androidx.compose.ui.semantics.clearAndSetSemantics
 import androidx.compose.ui.semantics.contentDescription
 import androidx.compose.ui.text.TextStyle
@@ -59,6 +56,7 @@ import androidx.compose.ui.unit.sp
 import at.drinkly.app.data.liters
 import at.drinkly.app.data.DrinkEntry
 import at.drinkly.app.ui.Dashboard
+import at.drinkly.app.ui.components.PillPicker
 import at.drinkly.app.ui.components.SectionCard
 import at.drinkly.app.ui.theme.DrinklyColors
 import java.time.LocalDate
@@ -139,30 +137,7 @@ private fun periodTitle(first: LocalDate, last: LocalDate): String =
 
 @Composable
 private fun RangePicker(range: ActivityRange, onChange: (ActivityRange) -> Unit) {
-    Row(
-        Modifier
-            .fillMaxWidth()
-            .clip(RoundedCornerShape(50))
-            .background(DrinklyColors.Sky)
-            .padding(4.dp)
-            .selectableGroup(),
-    ) {
-        ActivityRange.entries.forEach { option ->
-            val selected = option == range
-            Text(
-                option.label,
-                modifier = Modifier
-                    .weight(1f)
-                    .clip(RoundedCornerShape(50))
-                    .background(if (selected) DrinklyColors.Blue else Color.Transparent)
-                    .selectable(selected, role = Role.Tab, onClick = { onChange(option) })
-                    .padding(vertical = 8.dp),
-                textAlign = TextAlign.Center,
-                fontWeight = FontWeight.SemiBold,
-                color = if (selected) Color.White else DrinklyColors.Muted,
-            )
-        }
-    }
+    PillPicker(ActivityRange.entries, range, { it.label }, onChange)
 }
 
 /** A month at a glance: the stronger the blue, the closer you got to your goal that day. */

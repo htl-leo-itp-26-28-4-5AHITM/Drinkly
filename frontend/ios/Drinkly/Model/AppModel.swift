@@ -39,6 +39,7 @@ final class AppModel: ObservableObject {
     private static let settingsKey = "settings"
     private static let goalHistoryKey = "goalHistory"
     private static let firstActiveKey = "firstActive"
+    private static let batteryWarnedKey = "batteryWarned"
 
     init() {
         if let data = UserDefaults.standard.data(forKey: Self.settingsKey),
@@ -57,7 +58,10 @@ final class AppModel: ObservableObject {
         firstActive = defaults.object(forKey: Self.firstActiveKey) as? Date
         markActive()
 
-        bottleConnection.onStateChange = { [weak self] state in self?.bottle = state }
+        bottleConnection.onStateChange = { [weak self] state in
+            self?.bottle = state
+            self?.checkBattery(state)
+        }
         // Sips measured by the bottle go straight to the backend
         bottleConnection.onSip = { [weak self] sip in
             // Sips the bottle stored while out of range keep the time they were taken
@@ -178,6 +182,19 @@ final class AppModel: ObservableObject {
     }
 
     // MARK: Internals
+
+    private func checkBattery(_ state: BottleState) {
+        guard state.link == .connected, let percent = state.batteryPercent else { return }
+        let defaults = UserDefaults.standard
+        let warned = defaults.object(forKey: Self.batteryWarnedKey) as? Int
+        let result = BatteryWarning.check(percent: percent, charging: state.charging, warned: warned)
+        if result.warned != warned {
+            defaults.set(result.warned, forKey: Self.batteryWarnedKey)
+        }
+        if let level = result.warn {
+            Task { await ReminderScheduler.sendBatteryWarning(level: level, percent: percent) }
+        }
+    }
 
     private func settingsChanged(from old: AppSettings) {
         if let data = try? JSONEncoder().encode(settings) {

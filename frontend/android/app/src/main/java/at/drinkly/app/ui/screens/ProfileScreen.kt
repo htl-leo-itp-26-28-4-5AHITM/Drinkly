@@ -1,7 +1,10 @@
 package at.drinkly.app.ui.screens
 
+import androidx.compose.animation.AnimatedVisibility
+import androidx.compose.animation.core.animateFloatAsState
 import androidx.compose.foundation.Canvas
 import androidx.compose.foundation.background
+import androidx.compose.foundation.clickable
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.Column
@@ -24,6 +27,7 @@ import androidx.compose.foundation.verticalScroll
 import androidx.compose.material.icons.Icons
 import androidx.compose.material.icons.rounded.Add
 import androidx.compose.material.icons.rounded.Check
+import androidx.compose.material.icons.rounded.ExpandMore
 import androidx.compose.material.icons.rounded.Remove
 import androidx.compose.material3.Button
 import androidx.compose.material3.FilledTonalIconButton
@@ -42,6 +46,7 @@ import androidx.compose.runtime.setValue
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.clip
+import androidx.compose.ui.draw.rotate
 import androidx.compose.ui.geometry.Offset
 import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.graphics.Path
@@ -60,9 +65,11 @@ import androidx.compose.ui.unit.sp
 import at.drinkly.app.data.liters
 import at.drinkly.app.bottle.BottleLink
 import at.drinkly.app.data.AppSettings
+import at.drinkly.app.data.Appearance
 import at.drinkly.app.data.Hydration
 import at.drinkly.app.ui.Dashboard
 import at.drinkly.app.ui.components.BottleIllustration
+import at.drinkly.app.ui.components.PillPicker
 import at.drinkly.app.ui.components.SectionCard
 import at.drinkly.app.ui.theme.DrinklyColors
 import java.time.LocalDate
@@ -108,8 +115,6 @@ fun ProfileScreen(
 
         SectionCard("Name") {
             CommitTextField(s.username, onCommit = { name -> onUpdate { it.copy(username = name) } })
-            Spacer(Modifier.height(6.dp))
-            Text("Your drinks are stored under this name in the backend.", fontSize = 13.sp, color = DrinklyColors.Muted)
         }
 
         SectionCard("Daily goal") {
@@ -144,17 +149,6 @@ fun ProfileScreen(
 
         SectionCard("Goal over time") {
             GoalHistoryChart(d, Modifier.fillMaxWidth().height(130.dp))
-            Spacer(Modifier.height(8.dp))
-            val history = d.goalHistory
-            Text(
-                if (history.size > 1) {
-                    "Changed from ${liters(history[history.size - 2].goalMl)} to ${liters(history.last().goalMl)} on " +
-                        history.last().day.format(DateTimeFormatter.ofPattern("d MMMM")) + "."
-                } else {
-                    "Your goal hasn't changed yet. When you change it, this line shows what it was before."
-                },
-                fontSize = 13.sp, color = DrinklyColors.Muted,
-            )
         }
 
         SectionCard("Bottle") {
@@ -192,29 +186,43 @@ fun ProfileScreen(
                     Text("Find my bottle")
                 }
             }
-            Spacer(Modifier.height(6.dp))
-            Text(
-                if (onSimulateSip != null) {
-                    "Demo mode: the bottle is simulated because there's no Bluetooth here."
-                } else {
-                    "Connects over Bluetooth to a Drinkly bottle nearby, or to the bottle simulator on a Mac."
-                },
-                fontSize = 12.sp, color = DrinklyColors.Muted,
-            )
         }
 
-        SectionCard("Server") {
-            CommitTextField(s.backendUrl, keyboardType = KeyboardType.Uri, onCommit = { url -> onUpdate { it.copy(backendUrl = url) } })
-            Spacer(Modifier.height(8.dp))
-            Row(verticalAlignment = Alignment.CenterVertically) {
-                val (color, text) = when {
-                    d.sync.error != null -> DrinklyColors.NoData to "Not reachable"
-                    d.sync.live -> DrinklyColors.Blue to "Live connection"
-                    else -> DrinklyColors.Muted to "Connecting…"
+        SectionCard("Appearance") {
+            PillPicker(Appearance.entries, s.appearance, { it.label }) { appearance -> onUpdate { it.copy(appearance = appearance) } }
+        }
+
+        var showDeveloper by rememberSaveable { mutableStateOf(false) }
+        SectionCard {
+            val chevron by animateFloatAsState(if (showDeveloper) 180f else 0f, label = "chevron")
+            Row(
+                Modifier
+                    .fillMaxWidth()
+                    .clip(RoundedCornerShape(8.dp))
+                    .clickable(onClickLabel = if (showDeveloper) "Collapse" else "Expand") { showDeveloper = !showDeveloper },
+                verticalAlignment = Alignment.CenterVertically,
+            ) {
+                Text("Developer Settings", Modifier.weight(1f), fontSize = 13.sp, fontWeight = FontWeight.SemiBold, color = DrinklyColors.Muted)
+                Icon(Icons.Rounded.ExpandMore, contentDescription = null, Modifier.rotate(chevron), tint = DrinklyColors.Muted)
+            }
+            AnimatedVisibility(showDeveloper) {
+                Column {
+                    Spacer(Modifier.height(10.dp))
+                    Text("Server", fontWeight = FontWeight.SemiBold, color = DrinklyColors.Ink)
+                    Spacer(Modifier.height(6.dp))
+                    CommitTextField(s.backendUrl, keyboardType = KeyboardType.Uri, onCommit = { url -> onUpdate { it.copy(backendUrl = url) } })
+                    Spacer(Modifier.height(8.dp))
+                    Row(verticalAlignment = Alignment.CenterVertically) {
+                        val (color, text) = when {
+                            d.sync.error != null -> DrinklyColors.NoData to "Not reachable"
+                            d.sync.live -> DrinklyColors.Blue to "Live connection"
+                            else -> DrinklyColors.Muted to "Connecting…"
+                        }
+                        Box(Modifier.size(8.dp).clip(CircleShape).background(color))
+                        Spacer(Modifier.width(8.dp))
+                        Text(text, fontSize = 13.sp, color = DrinklyColors.Muted)
+                    }
                 }
-                Box(Modifier.size(8.dp).clip(CircleShape).background(color))
-                Spacer(Modifier.width(8.dp))
-                Text(text, fontSize = 13.sp, color = DrinklyColors.Muted)
             }
         }
     }

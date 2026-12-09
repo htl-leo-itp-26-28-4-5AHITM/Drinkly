@@ -57,6 +57,23 @@ enum ReminderScheduler {
         try? await UNUserNotificationCenter.current()
             .add(UNNotificationRequest(identifier: "drinkly-test", content: content, trigger: trigger))
     }
+
+    /// Tells you to charge the bottle; `level` is the `BatteryWarning` level that was reached.
+    static func sendBatteryWarning(level: Int, percent: Int) async {
+        await requestPermission()
+        let content = UNMutableNotificationContent()
+        if level <= 3 {
+            content.title = "Bottle battery almost empty"
+            content.body = "Your Drinkly bottle is at \(percent)%. Charge it now so no sips get lost."
+        } else {
+            content.title = "Bottle battery low"
+            content.body = "Your Drinkly bottle is at \(percent)%. Charge it soon."
+        }
+        content.sound = .default
+        // Same id for both levels, so the 3% warning replaces the 15% one
+        try? await UNUserNotificationCenter.current()
+            .add(UNNotificationRequest(identifier: "drinkly-battery", content: content, trigger: nil))
+    }
 }
 
 /// Shows reminders as banners even while the app is open.

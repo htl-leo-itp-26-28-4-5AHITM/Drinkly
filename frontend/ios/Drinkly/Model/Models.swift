@@ -23,15 +23,6 @@ enum ReminderPlan: String, CaseIterable, Identifiable, Codable {
         }
     }
 
-    var description: String {
-        switch self {
-        case .off: "No reminders"
-        case .relaxed: "A nudge every 3 hours"
-        case .balanced: "A nudge every 2 hours"
-        case .steady: "A nudge every hour"
-        }
-    }
-
     var intervalHours: Int? {
         switch self {
         case .off: nil
@@ -51,6 +42,21 @@ enum ReminderPlan: String, CaseIterable, Identifiable, Codable {
     }
 }
 
+/// Light or dark colors, or whatever the system uses.
+enum Appearance: String, CaseIterable, Identifiable, Codable {
+    case system, light, dark
+
+    var id: String { rawValue }
+
+    var title: String {
+        switch self {
+        case .system: "System"
+        case .light: "Light"
+        case .dark: "Dark"
+        }
+    }
+}
+
 struct AppSettings: Codable, Equatable {
     var username = "alice"
     var goalMl = 2000
@@ -63,6 +69,7 @@ struct AppSettings: Codable, Equatable {
     var onlyWhenBehind = true
     /// Start the day when you get up (first use of the app or bottle) instead of at `wakeHour`.
     var startOnWakeUp = true
+    var appearance = Appearance.system
 
     init() {}
 
@@ -79,6 +86,7 @@ struct AppSettings: Codable, Equatable {
         sleepHour = try c.decodeIfPresent(Int.self, forKey: .sleepHour) ?? d.sleepHour
         onlyWhenBehind = try c.decodeIfPresent(Bool.self, forKey: .onlyWhenBehind) ?? d.onlyWhenBehind
         startOnWakeUp = try c.decodeIfPresent(Bool.self, forKey: .startOnWakeUp) ?? d.startOnWakeUp
+        appearance = try c.decodeIfPresent(Appearance.self, forKey: .appearance) ?? d.appearance
     }
 }
 

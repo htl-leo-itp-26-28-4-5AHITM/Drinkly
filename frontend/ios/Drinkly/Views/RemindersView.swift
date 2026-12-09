@@ -59,10 +59,7 @@ private struct PlanCard: View {
                     .foregroundStyle(selected ? .white : Theme.blue)
                     .frame(width: 42, height: 42)
                     .background(selected ? Theme.blue : Theme.sky, in: Circle())
-                VStack(alignment: .leading, spacing: 2) {
-                    Text(plan.title).fontWeight(.semibold).foregroundStyle(Theme.ink)
-                    Text(plan.description).font(.footnote).foregroundStyle(Theme.muted)
-                }
+                Text(plan.title).fontWeight(.semibold).foregroundStyle(Theme.ink)
                 Spacer()
                 Image(systemName: selected ? "checkmark.circle.fill" : "circle")
                     .font(.title3)

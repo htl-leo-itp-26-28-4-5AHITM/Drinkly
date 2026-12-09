@@ -47,7 +47,14 @@ class ReminderWorker(context: Context, params: WorkerParameters) : CoroutineWork
     }
 
     companion object {
-        fun notify(context: Context, title: String, text: String) {
+        const val REMINDER_ID = 1
+        /** Both battery levels share one id, so the 3% warning replaces the 15% one. */
+        const val BATTERY_ID = 2
+
+        fun notify(
+            context: Context, title: String, text: String,
+            channel: String = ReminderScheduler.CHANNEL_ID, id: Int = REMINDER_ID,
+        ) {
             if (ContextCompat.checkSelfPermission(context, Manifest.permission.POST_NOTIFICATIONS)
                 != PackageManager.PERMISSION_GRANTED
             ) return
@@ -56,14 +63,14 @@ class ReminderWorker(context: Context, params: WorkerParameters) : CoroutineWork
                 Intent(context, MainActivity::class.java).addFlags(Intent.FLAG_ACTIVITY_SINGLE_TOP),
                 PendingIntent.FLAG_IMMUTABLE,
             )
-            val notification = NotificationCompat.Builder(context, ReminderScheduler.CHANNEL_ID)
+            val notification = NotificationCompat.Builder(context, channel)
                 .setSmallIcon(R.drawable.ic_drop)
                 .setContentTitle(title)
                 .setContentText(text)
                 .setContentIntent(open)
                 .setAutoCancel(true)
                 .build()
-            NotificationManagerCompat.from(context).notify(1, notification)
+            NotificationManagerCompat.from(context).notify(id, notification)
         }
     }
 }

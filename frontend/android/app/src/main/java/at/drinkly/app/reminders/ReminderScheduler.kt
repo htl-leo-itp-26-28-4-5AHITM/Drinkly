@@ -12,11 +12,16 @@ import java.util.concurrent.TimeUnit
 object ReminderScheduler {
 
     const val CHANNEL_ID = "reminders"
+    const val BATTERY_CHANNEL_ID = "battery"
     private const val WORK_NAME = "drink-reminders"
 
     fun createChannel(context: Context) {
-        val channel = NotificationChannel(CHANNEL_ID, "Drink reminders", NotificationManager.IMPORTANCE_DEFAULT)
-        context.getSystemService(NotificationManager::class.java).createNotificationChannel(channel)
+        context.getSystemService(NotificationManager::class.java).createNotificationChannels(
+            listOf(
+                NotificationChannel(CHANNEL_ID, "Drink reminders", NotificationManager.IMPORTANCE_DEFAULT),
+                NotificationChannel(BATTERY_CHANNEL_ID, "Bottle battery", NotificationManager.IMPORTANCE_HIGH),
+            ),
+        )
     }
 
     fun apply(context: Context, settings: AppSettings) {

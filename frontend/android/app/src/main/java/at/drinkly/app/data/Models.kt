@@ -13,12 +13,15 @@ data class DrinkEntry(
     val milliliters: Int get() = (liters * 1000).roundToInt()
 }
 
-enum class ReminderPlan(val title: String, val description: String, val intervalHours: Int?) {
-    OFF("Off", "No reminders", null),
-    RELAXED("Relaxed", "A nudge every 3 hours", 3),
-    BALANCED("Balanced", "A nudge every 2 hours", 2),
-    STEADY("Steady", "A nudge every hour", 1),
+enum class ReminderPlan(val title: String, val intervalHours: Int?) {
+    OFF("Off", null),
+    RELAXED("Relaxed", 3),
+    BALANCED("Balanced", 2),
+    STEADY("Steady", 1),
 }
+
+/** Light or dark colors, or whatever the system uses. */
+enum class Appearance(val label: String) { SYSTEM("System"), LIGHT("Light"), DARK("Dark") }
 
 data class AppSettings(
     val username: String = "alice",
@@ -32,6 +35,7 @@ data class AppSettings(
     val onlyWhenBehind: Boolean = true,
     /** Start the day when you get up (first use of the app or bottle) instead of at [wakeHour]. */
     val startOnWakeUp: Boolean = true,
+    val appearance: Appearance = Appearance.SYSTEM,
 )
 
 /** The daily goal from [day] on, so past days are judged by the goal that applied back then. */

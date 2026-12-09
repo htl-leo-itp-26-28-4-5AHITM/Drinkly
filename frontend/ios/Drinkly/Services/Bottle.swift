@@ -15,6 +15,23 @@ struct BottleState {
     var lastSync: Date?
 }
 
+/// Warns once when the bottle's battery drops to 15 % and once more at 3 %.
+/// Charging back above a level lets it warn about that level again.
+enum BatteryWarning {
+    static let levels = [15, 3]
+
+    /// `warned` is the lowest level already warned about. Returns the level to warn about now, if any,
+    /// and the new `warned`.
+    static func check(percent: Int, charging: Bool, warned: Int?) -> (warn: Int?, warned: Int?) {
+        // Forget the levels the battery is back above
+        let warned = warned.flatMap { warned in levels.filter { $0 >= percent && $0 >= warned }.min() }
+        guard !charging, let reached = levels.filter({ percent <= $0 }).min(), reached < (warned ?? .max) else {
+            return (nil, warned)
+        }
+        return (reached, reached)
+    }
+}
+
 /// One sip the bottle measured, possibly a while ago if it stored it while out of range.
 struct BottleSip {
     var milliliters: Int
