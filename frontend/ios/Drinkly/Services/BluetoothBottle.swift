@@ -152,12 +152,13 @@ final class BluetoothBottle: NSObject, BottleConnection {
         }
     }
 
-    /// Drops bottles that went quiet and publishes the rest, strongest signal first.
+    /// Drops bottles that went quiet and publishes the rest, closest first.
     private func publishNearby() {
         let cutoff = Date.now - Self.forgetAfter
         found = found.filter { $0.value.bottle.lastSeen > cutoff || $0.value.peripheral == peripheral }
-        let nearby = found.values.map(\.bottle).sorted { $0.rssi > $1.rssi }
-        if nearby != state.nearby { state.nearby = nearby }
+        let nearby = found.values.map(\.bottle).sorted { ($0.distance, $0.name) < ($1.distance, $1.name) }
+        // Advertisements come many times a second; only a change the list shows is passed on
+        if nearby.map(\.shown) != state.nearby.map(\.shown) { state.nearby = nearby }
     }
 
     // MARK: Connection

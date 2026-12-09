@@ -173,13 +173,14 @@ class BluetoothBottle(private val context: Context) : BottleConnection {
         }
     }
 
-    /** Drops bottles that went quiet and publishes the rest, strongest signal first. */
+    /** Drops bottles that went quiet and publishes the rest, closest first. */
     private fun publishNearby() {
         val cutoff = Instant.now().minusMillis(FORGET_AFTER_MS)
         val connected = gatt?.device?.address
         found.entries.removeAll { (address, entry) -> entry.second.lastSeen.isBefore(cutoff) && address != connected }
-        val nearby = found.values.map { it.second }.sortedByDescending { it.rssi }
-        if (nearby != _state.value.nearby) _state.update { it.copy(nearby = nearby) }
+        val nearby = found.values.map { it.second }.sortedWith(compareBy({ it.distance }, { it.name }))
+        // Advertisements come many times a second; only a change the list shows is passed on
+        if (nearby.map { it.shown } != _state.value.nearby.map { it.shown }) _state.update { it.copy(nearby = nearby) }
     }
 
     // Connection

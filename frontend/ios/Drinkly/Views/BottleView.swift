@@ -16,7 +16,7 @@ struct BottleView: View {
         }
         .onAppear { model.setBottleDiscovery(true) }
         .onDisappear { model.setBottleDiscovery(false) }
-        .animation(.default, value: model.bottle.nearby)
+        .animation(.default, value: model.bottle.nearby.map(\.shown))
         .animation(.default, value: model.bottle.needsChoice)
     }
 

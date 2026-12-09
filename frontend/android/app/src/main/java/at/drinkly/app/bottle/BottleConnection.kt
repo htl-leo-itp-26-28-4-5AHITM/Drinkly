@@ -19,7 +19,7 @@ data class BottleState(
     val fillMl: Int? = null,
     val capacityMl: Int? = null,
     val lastSync: Instant? = null,
-    /** Drinkly bottles in range, strongest signal first. */
+    /** Drinkly bottles in range, closest first. */
     val nearby: List<NearbyBottle> = emptyList(),
     /** Several bottles are in range and none was chosen yet, so the app can't tell which one is yours. */
     val needsChoice: Boolean = false,
@@ -35,11 +35,22 @@ data class NearbyBottle(
     val lastSeen: Instant,
 ) {
     val signal: String
-        get() = when {
-            rssi >= -60 -> "Right here"
-            rssi >= -75 -> "Nearby"
+        get() = when (distance) {
+            0 -> "Right here"
+            1 -> "Nearby"
             else -> "Further away"
         }
+
+    /** 0 for the closest bottles; the list sorts by this, so it doesn't jump with every small change of signal. */
+    val distance: Int
+        get() = when {
+            rssi >= -60 -> 0
+            rssi >= -75 -> 1
+            else -> 2
+        }
+
+    /** What the list shows; the list only changes when this does, not with every advertisement. */
+    val shown: String get() = "$id|$name|$distance"
 }
 
 /** The bottle the user picked. The app only connects to it, so a friend's bottle next to it is left alone. */

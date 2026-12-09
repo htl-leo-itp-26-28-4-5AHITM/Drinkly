@@ -15,7 +15,7 @@ struct BottleState {
     var fillMl: Int?
     var capacityMl: Int?
     var lastSync: Date?
-    /// Drinkly bottles in range, strongest signal first.
+    /// Drinkly bottles in range, closest first.
     var nearby: [NearbyBottle] = []
     /// Several bottles are in range and none was chosen yet, so the app can't tell which one is yours.
     var needsChoice = false
@@ -37,6 +37,18 @@ struct NearbyBottle: Identifiable, Equatable {
         default: "Further away"
         }
     }
+
+    /// 0 for the closest bottles; the list sorts by this, so it doesn't jump with every small change of signal.
+    var distance: Int {
+        switch rssi {
+        case -60...: 0
+        case -75...: 1
+        default: 2
+        }
+    }
+
+    /// What the list shows; the list only changes when this does, not with every advertisement.
+    var shown: String { "\(id)|\(name)|\(distance)" }
 }
 
 /// The bottle the user picked. The app only connects to it, so a friend's bottle next to it is left alone.
