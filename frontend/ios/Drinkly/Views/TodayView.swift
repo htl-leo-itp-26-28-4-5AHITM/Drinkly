@@ -170,7 +170,7 @@ private struct BottlePill: View {
             .glassSurface(in: Capsule(), interactive: true)
         }
         .buttonStyle(.pressable)
-        .accessibilityLabel("\(model.bottle.name): \(text)")
+        .accessibilityLabel("\(model.bottle.displayName): \(text)")
         .accessibilityHint("Opens the bottle in Profile")
     }
 }

@@ -268,6 +268,7 @@ private fun MainTabs(
                     onToggleBottle = toggleBottle,
                     onChooseBottle = vm::chooseBottle,
                     onBottleDiscovery = onBottleDiscovery,
+                    onRenameBottle = vm::renameBottle,
                     onSimulateSip = if (vm.canSimulateSips) vm::simulateSip else null,
                     onRingBottle = if (vm.canRingBottle) vm::ringBottle else null,
                     onSaveProfile = vm::updateProfile,

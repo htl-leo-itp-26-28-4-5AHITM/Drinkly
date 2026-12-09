@@ -73,6 +73,7 @@ fun ProfileScreen(
     onToggleBottle: () -> Unit,
     onChooseBottle: (NearbyBottle) -> Unit,
     onBottleDiscovery: (Boolean) -> Unit,
+    onRenameBottle: (String) -> Unit,
     /** Only for the simulated bottle. */
     onSimulateSip: ((Int) -> Unit)?,
     /** Only for a bottle over Bluetooth. */
@@ -148,7 +149,7 @@ fun ProfileScreen(
             GoalHistoryChart(d, Modifier.fillMaxWidth().height(130.dp))
         }
 
-        BottleCards(d, onToggleBottle, onChooseBottle, onBottleDiscovery, onSimulateSip, onRingBottle)
+        BottleCards(d, onToggleBottle, onChooseBottle, onBottleDiscovery, onRenameBottle, onSimulateSip, onRingBottle)
 
         SectionCard("Appearance") {
             PillPicker(Appearance.entries, s.appearance, { it.label }) { appearance -> onUpdate { it.copy(appearance = appearance) } }

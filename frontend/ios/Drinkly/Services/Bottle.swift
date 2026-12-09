@@ -5,7 +5,10 @@ enum BottleLink {
 }
 
 struct BottleState {
+    /// The name the bottle advertises, e.g. "Drinkly Bottle 4F2A".
     var name = "Drinkly Bottle"
+    /// The name the user gave it in the app, see `BottleNicknames`.
+    var nickname: String?
     /// Which bottle is connected (or being connected), see `NearbyBottle.id`.
     var id: String?
     var link = BottleLink.disconnected
@@ -21,6 +24,8 @@ struct BottleState {
     var needsChoice = false
     /// Whether the phone is looking for bottles right now (not when Bluetooth is off).
     var searching = false
+
+    var displayName: String { nickname ?? name }
 }
 
 /// A Drinkly bottle seen while scanning. Bottles advertise "Drinkly Bottle" plus a short id of their own.
@@ -28,6 +33,7 @@ struct NearbyBottle: Identifiable, Equatable {
     /// The phone's id for the bottle (stays the same on this phone).
     let id: String
     var name: String
+    var nickname: String?
     /// Signal strength in dBm; closer to 0 is closer.
     var rssi: Int
     var lastSeen: Date
@@ -50,7 +56,28 @@ struct NearbyBottle: Identifiable, Equatable {
     }
 
     /// What the list shows; the list only changes when this does, not with every advertisement.
-    var shown: String { "\(id)|\(name)|\(distance)" }
+    var shown: String { "\(id)|\(name)|\(nickname ?? "")|\(distance)" }
+
+    var displayName: String { nickname ?? name }
+}
+
+/// Names the user gave their bottles. They are only kept in this app; the bottle keeps advertising its own name.
+enum BottleNicknames {
+    static let maxLength = 30
+    private static let defaultsKey = "bottleNicknames"
+
+    static func load() -> [String: String] {
+        UserDefaults.standard.dictionary(forKey: defaultsKey) as? [String: String] ?? [:]
+    }
+
+    static func save(_ names: [String: String]) {
+        UserDefaults.standard.set(names, forKey: defaultsKey)
+    }
+
+    /// A name with the bottle's own id identifies it best (the phone's id may change); otherwise the phone's id.
+    static func key(id: String, name: String) -> String {
+        name != BottleProtocol.localName ? name : id
+    }
 }
 
 /// The bottle the user picked. The app only connects to it, so a friend's bottle next to it is left alone.

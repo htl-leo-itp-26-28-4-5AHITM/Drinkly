@@ -17,7 +17,10 @@ final class AppModel: ObservableObject {
     @Published private(set) var entries: [DrinkEntry] = []
     @Published private(set) var isLive = false
     @Published private(set) var errorMessage: String?
+    /// The bottle as the connection reports it, with the names the user gave the bottles.
     @Published private(set) var bottle = BottleState()
+    private var reportedBottle = BottleState()
+    private var bottleNicknames = BottleNicknames.load()
     /// The selected tab, so other screens can switch to one (Today's bottle pill opens Profile).
     @Published var tab = Tab.today
     @Published private(set) var now = Date.now
@@ -85,8 +88,10 @@ final class AppModel: ObservableObject {
         markActive()
 
         bottleConnection.onStateChange = { [weak self] state in
-            self?.bottle = state
-            self?.checkBattery(state)
+            guard let self else { return }
+            reportedBottle = state
+            bottle = withNicknames(state)
+            checkBattery(state)
         }
         // Sips measured by the bottle go straight to the backend
         bottleConnection.onSip = { [weak self] sip in
@@ -198,6 +203,27 @@ final class AppModel: ObservableObject {
     /// Only the simulated bottle can be told to report a sip; a real one is drunk from.
     var canSimulateSips: Bool { bottleConnection is SimulatedBottle }
     var canRingBottle: Bool { bottleConnection is BluetoothBottle }
+
+    /// Gives the current bottle a name of the user's; an empty name goes back to the bottle's own.
+    func renameBottle(_ name: String) {
+        guard let id = reportedBottle.id else { return }
+        let key = BottleNicknames.key(id: id, name: reportedBottle.name)
+        let trimmed = String(name.trimmingCharacters(in: .whitespaces).prefix(BottleNicknames.maxLength))
+        bottleNicknames[key] = trimmed.isEmpty || trimmed == reportedBottle.name ? nil : trimmed
+        BottleNicknames.save(bottleNicknames)
+        bottle = withNicknames(reportedBottle)
+    }
+
+    private func withNicknames(_ state: BottleState) -> BottleState {
+        var state = state
+        state.nickname = state.id.flatMap { bottleNicknames[BottleNicknames.key(id: $0, name: state.name)] }
+        state.nearby = state.nearby.map { bottle in
+            var bottle = bottle
+            bottle.nickname = bottleNicknames[BottleNicknames.key(id: bottle.id, name: bottle.name)]
+            return bottle
+        }
+        return state
+    }
 
     /// Connects to `bottle` and remembers it as the user's own.
     func chooseBottle(_ bottle: NearbyBottle) {

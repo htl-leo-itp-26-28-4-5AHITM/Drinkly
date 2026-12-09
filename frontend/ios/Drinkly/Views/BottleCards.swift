@@ -4,11 +4,21 @@ import SwiftUI
 /// the bottles in range.
 struct BottleCards: View {
     @EnvironmentObject private var model: AppModel
+    @State private var renaming = false
+    @State private var newName = ""
 
     var body: some View {
         VStack(alignment: .leading, spacing: 14) {
             statusCard
             nearbyCard
+        }
+        .alert("Rename bottle", isPresented: $renaming) {
+            TextField("Name", text: $newName)
+                .textInputAutocapitalization(.words)
+            Button("Save") { model.renameBottle(newName) }
+            Button("Cancel", role: .cancel) {}
+        } message: {
+            Text("Only shown in this app. Leave it empty to use \u{201C}\(model.bottle.name)\u{201D}.")
         }
         .onAppear { model.setBottleDiscovery(true) }
         .onDisappear { model.setBottleDiscovery(false) }
@@ -26,7 +36,26 @@ struct BottleCards: View {
                 BottleIllustration(dimmed: !connected)
                     .frame(width: 40, height: 100)
                 VStack(alignment: .leading, spacing: 4) {
-                    Text(bottle.name).font(.title3.weight(.semibold)).foregroundStyle(Theme.ink)
+                    HStack(spacing: 6) {
+                        Text(bottle.displayName).font(.title3.weight(.semibold)).foregroundStyle(Theme.ink)
+                        if bottle.id != nil {
+                            Button {
+                                newName = bottle.displayName
+                                renaming = true
+                            } label: {
+                                Image(systemName: "pencil")
+                                    .font(.subheadline.weight(.semibold))
+                                    .foregroundStyle(Theme.blue)
+                                    .frame(width: 32, height: 32)
+                                    .contentShape(Rectangle())
+                            }
+                            .buttonStyle(.plain)
+                            .accessibilityLabel("Rename bottle")
+                        }
+                    }
+                    if bottle.nickname != nil {
+                        Text(bottle.name).font(.footnote).foregroundStyle(Theme.muted)
+                    }
                     Text(status).font(.footnote).foregroundStyle(Theme.muted)
                     if connected, let fill = bottle.fillMl {
                         Text(bottle.capacityMl.map { "\(Liters.text(fill)) of \(Liters.text($0)) left" } ?? "\(Liters.text(fill)) left")
@@ -36,7 +65,6 @@ struct BottleCards: View {
                 }
                 Spacer()
             }
-            .accessibilityElement(children: .combine)
 
             Button(bottle.link == .disconnected ? "Connect" : "Disconnect") { model.toggleBottle() }
                 .prominentCapsuleButton(size: .regular)
@@ -81,7 +109,7 @@ struct BottleCards: View {
         let current = bottle.link == .disconnected ? nil : bottle.id
         var rows = bottle.nearby
         if let current, !rows.contains(where: { $0.id == current }) {
-            rows.insert(NearbyBottle(id: current, name: bottle.name, rssi: 0, lastSeen: .now), at: 0)
+            rows.insert(NearbyBottle(id: current, name: bottle.name, nickname: bottle.nickname, rssi: 0, lastSeen: .now), at: 0)
         }
 
         return Card(title: "Bottles nearby") {
@@ -130,7 +158,7 @@ private struct NearbyRow: View {
                     .frame(width: 40, height: 40)
                     .background(state == .other ? Theme.sky : Theme.blue, in: Circle())
                 VStack(alignment: .leading, spacing: 2) {
-                    Text(bottle.name).fontWeight(.semibold).foregroundStyle(Theme.ink)
+                    Text(bottle.displayName).fontWeight(.semibold).foregroundStyle(Theme.ink)
                     Text(detail).font(.footnote).foregroundStyle(Theme.muted)
                 }
                 Spacer()
@@ -153,10 +181,12 @@ private struct NearbyRow: View {
     }
 
     private var detail: String {
-        switch state {
+        let status = switch state {
         case .connected: "Your bottle"
         case .connecting: "Connecting…"
         case .other: bottle.signal
         }
+        // A renamed bottle still shows its own name, so it can be found on the bottle
+        return bottle.nickname == nil ? status : "\(bottle.name) · \(status)"
     }
 }

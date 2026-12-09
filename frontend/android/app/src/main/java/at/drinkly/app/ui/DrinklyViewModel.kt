@@ -7,6 +7,7 @@ import androidx.lifecycle.viewModelScope
 import at.drinkly.app.data.liters
 import at.drinkly.app.bottle.BatteryWarning
 import at.drinkly.app.bottle.BluetoothBottle
+import at.drinkly.app.bottle.BottleNicknames
 import at.drinkly.app.bottle.BottleConnection
 import at.drinkly.app.bottle.BottleLink
 import at.drinkly.app.bottle.BottleState
@@ -136,13 +137,18 @@ class DrinklyViewModel(app: Application) : AndroidViewModel(app) {
 
     private val profile = combine(session.account, store.settings, store.goalHistory, store.firstActive, ::Profile)
 
+    private val nicknameStore = BottleNicknames(app)
+    private val bottleNames = MutableStateFlow(nicknameStore.load())
+    /** The bottle as the connection reports it, with the names the user gave the bottles. */
+    private val namedBottle = combine(bottle.state, bottleNames) { state, names -> state.withNicknames(names) }
+
     val dashboard: StateFlow<Dashboard> =
-        combine(entries, profile, bottle.state, sync, clock, ::buildDashboard)
+        combine(entries, profile, namedBottle, sync, clock, ::buildDashboard)
             .stateIn(
                 viewModelScope, SharingStarted.Eagerly,
                 buildDashboard(
                     emptyList(), Profile(session.account.value, store.current, store.goalHistory.value, store.firstActive.value),
-                    bottle.state.value, sync.value, LocalDateTime.now(),
+                    bottle.state.value.withNicknames(bottleNames.value), sync.value, LocalDateTime.now(),
                 ),
             )
 
@@ -374,6 +380,17 @@ class DrinklyViewModel(app: Application) : AndroidViewModel(app) {
 
     /** Called once the Bluetooth permission was granted. */
     fun connectBottle() = bottle.connect()
+
+    /** Gives the current bottle a name of the user's; an empty name goes back to the bottle's own. */
+    fun renameBottle(name: String) {
+        val state = bottle.state.value
+        val id = state.id ?: return
+        val key = BottleNicknames.key(id, state.name)
+        val trimmed = name.trim().take(BottleNicknames.MAX_LENGTH)
+        val nickname = trimmed.takeIf { it.isNotEmpty() && it != state.name }
+        nicknameStore.save(key, nickname)
+        bottleNames.update { if (nickname == null) it - key else it + (key to nickname) }
+    }
 
     /** Connects to [bottle] and remembers it as the user's own. */
     fun chooseBottle(bottle: NearbyBottle) = this.bottle.choose(bottle)

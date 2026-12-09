@@ -337,7 +337,7 @@ private fun BottlePill(bottle: BottleState, onClick: () -> Unit) {
             .background(DrinklyColors.Card)
             .padding(horizontal = 12.dp, vertical = 9.dp)
             .clearAndSetSemantics {
-                contentDescription = "${bottle.name}: $text, tap to open the bottle in Profile"
+                contentDescription = "${bottle.displayName}: $text, tap to open the bottle in Profile"
             },
         verticalAlignment = Alignment.CenterVertically,
         horizontalArrangement = Arrangement.spacedBy(6.dp),

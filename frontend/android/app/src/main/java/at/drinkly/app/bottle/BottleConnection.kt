@@ -9,7 +9,10 @@ import java.time.Instant
 enum class BottleLink { DISCONNECTED, CONNECTING, CONNECTED }
 
 data class BottleState(
+    /** The name the bottle advertises, e.g. "Drinkly Bottle 4F2A". */
     val name: String = "Drinkly Bottle",
+    /** The name the user gave it in the app, see [BottleNicknames]. */
+    val nickname: String? = null,
     /** Which bottle is connected (or being connected), see [NearbyBottle.id]. */
     val id: String? = null,
     val link: BottleLink = BottleLink.DISCONNECTED,
@@ -25,7 +28,15 @@ data class BottleState(
     val needsChoice: Boolean = false,
     /** Whether the phone is looking for bottles right now (not when Bluetooth is off or not allowed). */
     val searching: Boolean = false,
-)
+) {
+    val displayName: String get() = nickname ?: name
+
+    /** The same state with the names the user gave the bottles. */
+    fun withNicknames(names: Map<String, String>): BottleState = copy(
+        nickname = id?.let { names[BottleNicknames.key(it, name)] },
+        nearby = nearby.map { it.copy(nickname = names[BottleNicknames.key(it.id, it.name)]) },
+    )
+}
 
 /** A Drinkly bottle seen while scanning. Bottles advertise "Drinkly Bottle" plus a short id of their own. */
 data class NearbyBottle(
@@ -35,7 +46,10 @@ data class NearbyBottle(
     /** Signal strength in dBm; closer to 0 is closer. */
     val rssi: Int,
     val lastSeen: Instant,
+    val nickname: String? = null,
 ) {
+    val displayName: String get() = nickname ?: name
+
     val signal: String
         get() = when (distance) {
             0 -> "Right here"
@@ -52,7 +66,24 @@ data class NearbyBottle(
         }
 
     /** What the list shows; the list only changes when this does, not with every advertisement. */
-    val shown: String get() = "$id|$name|$distance"
+    val shown: String get() = "$id|$name|${nickname.orEmpty()}|$distance"
+}
+
+/** Names the user gave their bottles. They are only kept in this app; the bottle keeps advertising its own name. */
+class BottleNicknames(context: Context) {
+    private val prefs = context.getSharedPreferences("drinkly-bottle-names", Context.MODE_PRIVATE)
+
+    fun load(): Map<String, String> = prefs.all.mapNotNull { (key, value) -> (value as? String)?.let { key to it } }.toMap()
+
+    /** Sets or, with null, removes the name for [key]. */
+    fun save(key: String, nickname: String?) = prefs.edit { if (nickname == null) remove(key) else putString(key, nickname) }
+
+    companion object {
+        const val MAX_LENGTH = 30
+
+        /** A name with the bottle's own id identifies it best (the address may change); otherwise the address. */
+        fun key(id: String, name: String): String = if (name != BottleProtocol.LOCAL_NAME) name else id
+    }
 }
 
 /** The bottle the user picked. The app only connects to it, so a friend's bottle next to it is left alone. */

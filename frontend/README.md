@@ -42,7 +42,8 @@ The Bluetooth (GATT) profile is described in [`../bottle-simulator`](../bottle-s
 
 When several bottles are in range, Profile lists them and the app remembers the one you
 choose; it then only connects to that one. The first time, a single bottle in range is taken
-automatically.
+automatically. The pencil next to the bottle's name renames it; the name is only kept in the app
+(the bottle keeps advertising its own name, which is still shown underneath).
 
 Both apps use `BluetoothBottle` on a real phone. Without bottle hardware, run the Mac bottle
 simulator in `../bottle-simulator`. The iOS Simulator and Android emulators can't reach a bottle

@@ -25,6 +25,20 @@ import androidx.compose.material3.Icon
 import androidx.compose.material3.OutlinedButton
 import androidx.compose.material3.Text
 import androidx.compose.runtime.Composable
+import androidx.compose.foundation.text.KeyboardActions
+import androidx.compose.foundation.text.KeyboardOptions
+import androidx.compose.material.icons.rounded.Edit
+import androidx.compose.material3.AlertDialog
+import androidx.compose.material3.IconButton
+import androidx.compose.material3.OutlinedTextField
+import androidx.compose.material3.TextButton
+import androidx.compose.runtime.getValue
+import androidx.compose.runtime.mutableStateOf
+import androidx.compose.runtime.saveable.rememberSaveable
+import androidx.compose.runtime.setValue
+import androidx.compose.ui.text.input.ImeAction
+import androidx.compose.ui.text.input.KeyboardCapitalization
+import at.drinkly.app.bottle.BottleNicknames
 import androidx.compose.runtime.DisposableEffect
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
@@ -58,6 +72,7 @@ fun BottleCards(
     onToggle: () -> Unit,
     onChoose: (NearbyBottle) -> Unit,
     onDiscovering: (Boolean) -> Unit,
+    onRename: (String) -> Unit,
     /** Only for the simulated bottle. */
     onSimulateSip: ((Int) -> Unit)?,
     /** Only for a bottle over Bluetooth. */
@@ -70,14 +85,21 @@ fun BottleCards(
     }
 
     Column(verticalArrangement = Arrangement.spacedBy(14.dp)) {
-        StatusCard(d, onToggle, onSimulateSip, onRingBottle)
+        StatusCard(d, onToggle, onRename, onSimulateSip, onRingBottle)
         NearbyCard(d, onChoose)
     }
 }
 
 @Composable
-private fun StatusCard(d: Dashboard, onToggle: () -> Unit, onSimulateSip: ((Int) -> Unit)?, onRingBottle: (() -> Unit)?) {
+private fun StatusCard(
+    d: Dashboard,
+    onToggle: () -> Unit,
+    onRename: (String) -> Unit,
+    onSimulateSip: ((Int) -> Unit)?,
+    onRingBottle: (() -> Unit)?,
+) {
     val bottle = d.bottle
+    var renaming by rememberSaveable { mutableStateOf(false) }
     val connected = bottle.link == BottleLink.CONNECTED
     val status = when (bottle.link) {
         BottleLink.CONNECTED -> listOfNotNull(
@@ -92,7 +114,15 @@ private fun StatusCard(d: Dashboard, onToggle: () -> Unit, onSimulateSip: ((Int)
             BottleIllustration(Modifier.size(width = 40.dp, height = 100.dp), dimmed = !connected)
             Spacer(Modifier.width(18.dp))
             Column(verticalArrangement = Arrangement.spacedBy(4.dp)) {
-                Text(bottle.name, fontSize = 20.sp, fontWeight = FontWeight.SemiBold, color = DrinklyColors.Ink)
+                Row(verticalAlignment = Alignment.CenterVertically) {
+                    Text(bottle.displayName, Modifier.weight(1f, fill = false), fontSize = 20.sp, fontWeight = FontWeight.SemiBold, color = DrinklyColors.Ink)
+                    if (bottle.id != null) {
+                        IconButton(onClick = { renaming = true }, modifier = Modifier.size(36.dp)) {
+                            Icon(Icons.Rounded.Edit, contentDescription = "Rename bottle", tint = DrinklyColors.Blue, modifier = Modifier.size(18.dp))
+                        }
+                    }
+                }
+                if (bottle.nickname != null) Text(bottle.name, fontSize = 13.sp, color = DrinklyColors.Muted)
                 Text(status, fontSize = 13.sp, color = DrinklyColors.Muted)
                 val fill = bottle.fillMl
                 if (connected && fill != null) {
@@ -122,6 +152,37 @@ private fun StatusCard(d: Dashboard, onToggle: () -> Unit, onSimulateSip: ((Int)
             }
         }
     }
+
+    if (renaming) RenameDialog(bottle.displayName, bottle.name, onDismiss = { renaming = false }, onSave = {
+        onRename(it)
+        renaming = false
+    })
+}
+
+/** Asks for a new name; an empty one goes back to the bottle's own [ownName]. */
+@Composable
+private fun RenameDialog(current: String, ownName: String, onDismiss: () -> Unit, onSave: (String) -> Unit) {
+    var name by rememberSaveable { mutableStateOf(current) }
+    AlertDialog(
+        onDismissRequest = onDismiss,
+        title = { Text("Rename bottle") },
+        text = {
+            Column(verticalArrangement = Arrangement.spacedBy(10.dp)) {
+                Text("Only shown in this app. Leave it empty to use \u201C$ownName\u201D.", fontSize = 14.sp, color = DrinklyColors.Muted)
+                OutlinedTextField(
+                    value = name,
+                    onValueChange = { name = it.take(BottleNicknames.MAX_LENGTH) },
+                    singleLine = true,
+                    shape = RoundedCornerShape(14.dp),
+                    keyboardOptions = KeyboardOptions(capitalization = KeyboardCapitalization.Words, imeAction = ImeAction.Done),
+                    keyboardActions = KeyboardActions(onDone = { onSave(name) }),
+                    modifier = Modifier.fillMaxWidth(),
+                )
+            }
+        },
+        confirmButton = { TextButton(onClick = { onSave(name) }) { Text("Save") } },
+        dismissButton = { TextButton(onClick = onDismiss) { Text("Cancel") } },
+    )
 }
 
 @Composable
@@ -131,7 +192,7 @@ private fun NearbyCard(d: Dashboard, onChoose: (NearbyBottle) -> Unit) {
     val current = if (bottle.link == BottleLink.DISCONNECTED) null else bottle.id
     val rows = bottle.nearby.toMutableList()
     if (current != null && rows.none { it.id == current }) {
-        rows.add(0, NearbyBottle(current, bottle.name, 0, Instant.now()))
+        rows.add(0, NearbyBottle(current, bottle.name, 0, Instant.now(), bottle.nickname))
     }
 
     SectionCard("Bottles nearby") {
@@ -186,15 +247,14 @@ private fun NearbyRow(bottle: NearbyBottle, state: RowState, onChoose: () -> Uni
         }
         Spacer(Modifier.width(14.dp))
         Column(Modifier.weight(1f)) {
-            Text(bottle.name, fontWeight = FontWeight.SemiBold, color = DrinklyColors.Ink)
-            Text(
-                when (state) {
-                    RowState.CONNECTED -> "Your bottle"
-                    RowState.CONNECTING -> "Connecting…"
-                    RowState.OTHER -> bottle.signal
-                },
-                fontSize = 13.sp, color = DrinklyColors.Muted,
-            )
+            Text(bottle.displayName, fontWeight = FontWeight.SemiBold, color = DrinklyColors.Ink)
+            val status = when (state) {
+                RowState.CONNECTED -> "Your bottle"
+                RowState.CONNECTING -> "Connecting…"
+                RowState.OTHER -> bottle.signal
+            }
+            // A renamed bottle still shows its own name, so it can be found on the bottle
+            Text(if (bottle.nickname == null) status else "${bottle.name} · $status", fontSize = 13.sp, color = DrinklyColors.Muted)
         }
         when (state) {
             RowState.CONNECTED -> Icon(Icons.Rounded.CheckCircle, contentDescription = null, tint = DrinklyColors.Blue)
