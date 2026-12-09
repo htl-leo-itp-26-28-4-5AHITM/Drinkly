@@ -3,7 +3,6 @@ import SwiftUI
 
 struct ProfileView: View {
     @EnvironmentObject private var model: AppModel
-    @State private var showDeveloper = false
     @State private var showEditProfile = false
 
     var body: some View {
@@ -107,32 +106,12 @@ struct ProfileView: View {
                     .pickerStyle(.segmented)
                 }
 
-                Card {
-                    Button {
-                        withAnimation(.snappy) { showDeveloper.toggle() }
-                    } label: {
-                        HStack {
-                            Text("Developer Settings")
-                                .font(.footnote.weight(.semibold))
-                                .foregroundStyle(Theme.muted)
-                            Spacer()
-                            Image(systemName: "chevron.down")
-                                .font(.footnote.weight(.semibold))
-                                .foregroundStyle(Theme.muted)
-                                .rotationEffect(.degrees(showDeveloper ? 180 : 0))
-                        }
-                        .contentShape(Rectangle())
-                    }
-                    .buttonStyle(.plain)
-                    .accessibilityValue(showDeveloper ? "Expanded" : "Collapsed")
-
-                    if showDeveloper {
-                        Text("Server").fontWeight(.semibold).foregroundStyle(Theme.ink)
-                        CommitTextField(value: settings.backendUrl, isURL: true) { model.settings.backendUrl = $0 }
-                        HStack(spacing: 8) {
-                            Circle().fill(serverColor).frame(width: 8, height: 8)
-                            Text(serverText).font(.footnote).foregroundStyle(Theme.muted)
-                        }
+                DeveloperSettingsCard {
+                    Text("Server").fontWeight(.semibold).foregroundStyle(Theme.ink)
+                    CommitTextField(value: settings.backendUrl, isURL: true) { model.settings.backendUrl = $0 }
+                    HStack(spacing: 8) {
+                        Circle().fill(serverColor).frame(width: 8, height: 8)
+                        Text(serverText).font(.footnote).foregroundStyle(Theme.muted)
                     }
                 }
             }

@@ -1,5 +1,6 @@
 package at.drinkly.app.ui.components
 
+import androidx.compose.animation.AnimatedVisibility
 import androidx.compose.animation.core.animateFloatAsState
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.size
@@ -8,6 +9,7 @@ import androidx.compose.foundation.text.KeyboardOptions
 import androidx.compose.material.icons.Icons
 import androidx.compose.material.icons.rounded.Check
 import androidx.compose.material.icons.rounded.ErrorOutline
+import androidx.compose.material.icons.rounded.ExpandMore
 import androidx.compose.material3.HorizontalDivider
 import androidx.compose.material3.Icon
 import androidx.compose.material3.IconButton
@@ -46,6 +48,7 @@ import androidx.compose.runtime.getValue
 import androidx.compose.runtime.remember
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.clip
+import androidx.compose.ui.draw.rotate
 import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.graphics.Shape
 import androidx.compose.ui.graphics.graphicsLayer
@@ -205,5 +208,30 @@ fun FormError(message: String, modifier: Modifier = Modifier) {
         Icon(Icons.Rounded.ErrorOutline, contentDescription = null, tint = DrinklyColors.Red, modifier = Modifier.size(18.dp))
         Spacer(Modifier.width(6.dp))
         Text(message, fontSize = 13.sp, color = DrinklyColors.Red)
+    }
+}
+
+/** A card titled "Developer Settings" that stays collapsed until tapped, for things like the server address. */
+@Composable
+fun DeveloperSettingsCard(modifier: Modifier = Modifier, content: @Composable ColumnScope.() -> Unit) {
+    var expanded by rememberSaveable { mutableStateOf(false) }
+    SectionCard(modifier = modifier) {
+        val chevron by animateFloatAsState(if (expanded) 180f else 0f, label = "chevron")
+        Row(
+            Modifier
+                .fillMaxWidth()
+                .clip(RoundedCornerShape(8.dp))
+                .clickable(onClickLabel = if (expanded) "Collapse" else "Expand") { expanded = !expanded },
+            verticalAlignment = Alignment.CenterVertically,
+        ) {
+            Text("Developer Settings", Modifier.weight(1f), fontSize = 13.sp, fontWeight = FontWeight.SemiBold, color = DrinklyColors.Muted)
+            Icon(Icons.Rounded.ExpandMore, contentDescription = null, Modifier.rotate(chevron), tint = DrinklyColors.Muted)
+        }
+        AnimatedVisibility(expanded) {
+            Column {
+                Spacer(Modifier.height(10.dp))
+                content()
+            }
+        }
     }
 }

@@ -1,10 +1,7 @@
 package at.drinkly.app.ui.screens
 
-import androidx.compose.animation.AnimatedVisibility
-import androidx.compose.animation.core.animateFloatAsState
 import androidx.compose.foundation.Canvas
 import androidx.compose.foundation.background
-import androidx.compose.foundation.clickable
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.Column
@@ -20,22 +17,15 @@ import androidx.compose.foundation.layout.statusBarsPadding
 import androidx.compose.foundation.layout.width
 import androidx.compose.foundation.rememberScrollState
 import androidx.compose.foundation.shape.CircleShape
-import androidx.compose.foundation.shape.RoundedCornerShape
-import androidx.compose.foundation.text.KeyboardActions
-import androidx.compose.foundation.text.KeyboardOptions
 import androidx.compose.foundation.verticalScroll
 import androidx.compose.material.icons.Icons
 import androidx.compose.material.icons.rounded.AccountCircle
 import androidx.compose.material.icons.rounded.Add
-import androidx.compose.material.icons.rounded.Check
-import androidx.compose.material.icons.rounded.ExpandMore
 import androidx.compose.material.icons.rounded.Remove
 import androidx.compose.material3.Button
 import androidx.compose.material3.FilledTonalIconButton
 import androidx.compose.material3.Icon
-import androidx.compose.material3.IconButton
 import androidx.compose.material3.OutlinedButton
-import androidx.compose.material3.OutlinedTextField
 import androidx.compose.material3.Slider
 import androidx.compose.material3.Text
 import androidx.compose.material3.TextButton
@@ -47,7 +37,6 @@ import androidx.compose.runtime.setValue
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.clip
-import androidx.compose.ui.draw.rotate
 import androidx.compose.ui.geometry.Offset
 import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.graphics.Path
@@ -58,7 +47,6 @@ import androidx.compose.ui.text.TextStyle
 import androidx.compose.ui.text.drawText
 import androidx.compose.ui.text.rememberTextMeasurer
 import androidx.compose.ui.text.font.FontWeight
-import androidx.compose.ui.text.input.ImeAction
 import androidx.compose.ui.text.input.KeyboardType
 import androidx.compose.ui.text.style.TextAlign
 import androidx.compose.ui.unit.dp
@@ -71,6 +59,7 @@ import at.drinkly.app.data.Hydration
 import at.drinkly.app.ui.Dashboard
 import at.drinkly.app.ui.components.BottleIllustration
 import at.drinkly.app.ui.components.CommitTextField
+import at.drinkly.app.ui.components.DeveloperSettingsCard
 import at.drinkly.app.ui.components.PillPicker
 import at.drinkly.app.ui.components.SectionCard
 import at.drinkly.app.ui.theme.DrinklyColors
@@ -200,37 +189,20 @@ fun ProfileScreen(
             PillPicker(Appearance.entries, s.appearance, { it.label }) { appearance -> onUpdate { it.copy(appearance = appearance) } }
         }
 
-        var showDeveloper by rememberSaveable { mutableStateOf(false) }
-        SectionCard {
-            val chevron by animateFloatAsState(if (showDeveloper) 180f else 0f, label = "chevron")
-            Row(
-                Modifier
-                    .fillMaxWidth()
-                    .clip(RoundedCornerShape(8.dp))
-                    .clickable(onClickLabel = if (showDeveloper) "Collapse" else "Expand") { showDeveloper = !showDeveloper },
-                verticalAlignment = Alignment.CenterVertically,
-            ) {
-                Text("Developer Settings", Modifier.weight(1f), fontSize = 13.sp, fontWeight = FontWeight.SemiBold, color = DrinklyColors.Muted)
-                Icon(Icons.Rounded.ExpandMore, contentDescription = null, Modifier.rotate(chevron), tint = DrinklyColors.Muted)
-            }
-            AnimatedVisibility(showDeveloper) {
-                Column {
-                    Spacer(Modifier.height(10.dp))
-                    Text("Server", fontWeight = FontWeight.SemiBold, color = DrinklyColors.Ink)
-                    Spacer(Modifier.height(6.dp))
-                    CommitTextField(s.backendUrl, keyboardType = KeyboardType.Uri, onCommit = { url -> onUpdate { it.copy(backendUrl = url) } })
-                    Spacer(Modifier.height(8.dp))
-                    Row(verticalAlignment = Alignment.CenterVertically) {
-                        val (color, text) = when {
-                            d.sync.error != null -> DrinklyColors.NoData to "Not reachable"
-                            d.sync.live -> DrinklyColors.Blue to "Live connection"
-                            else -> DrinklyColors.Muted to "Connecting…"
-                        }
-                        Box(Modifier.size(8.dp).clip(CircleShape).background(color))
-                        Spacer(Modifier.width(8.dp))
-                        Text(text, fontSize = 13.sp, color = DrinklyColors.Muted)
-                    }
+        DeveloperSettingsCard {
+            Text("Server", fontWeight = FontWeight.SemiBold, color = DrinklyColors.Ink)
+            Spacer(Modifier.height(6.dp))
+            CommitTextField(s.backendUrl, keyboardType = KeyboardType.Uri, onCommit = { url -> onUpdate { it.copy(backendUrl = url) } })
+            Spacer(Modifier.height(8.dp))
+            Row(verticalAlignment = Alignment.CenterVertically) {
+                val (color, text) = when {
+                    d.sync.error != null -> DrinklyColors.NoData to "Not reachable"
+                    d.sync.live -> DrinklyColors.Blue to "Live connection"
+                    else -> DrinklyColors.Muted to "Connecting…"
                 }
+                Box(Modifier.size(8.dp).clip(CircleShape).background(color))
+                Spacer(Modifier.width(8.dp))
+                Text(text, fontSize = 13.sp, color = DrinklyColors.Muted)
             }
         }
 

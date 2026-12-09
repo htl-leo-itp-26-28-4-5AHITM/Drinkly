@@ -2,7 +2,7 @@ import AuthenticationServices
 import SwiftUI
 
 /// The first screen when signed out: a card to create an account with email or Google, Apple or Facebook,
-/// which turns into a login form behind "Already have an account?".
+/// which turns into a login form behind "Already have an account?". The server address is under Developer Settings.
 struct AuthView: View {
     private enum Mode { case register, login }
     private enum Field { case email, password }
@@ -15,7 +15,6 @@ struct AuthView: View {
     @State private var password = ""
     /// The way of signing in that is currently working, to show a spinner and block the other buttons.
     @State private var busy: SignInMethod?
-    @State private var showServer = false
     @FocusState private var focus: Field?
 
     var body: some View {
@@ -27,7 +26,15 @@ struct AuthView: View {
                 ScrollView {
                     VStack(spacing: 28) {
                         header
-                        card
+                        VStack(spacing: 14) {
+                            card
+                            DeveloperSettingsCard {
+                                Text("Server").fontWeight(.semibold).foregroundStyle(Theme.ink)
+                                CommitTextField(value: model.settings.backendUrl, isURL: true) {
+                                    model.settings.backendUrl = $0
+                                }
+                            }
+                        }
                     }
                     .padding(.horizontal, 20)
                     .padding(.vertical, 24)
@@ -36,22 +43,6 @@ struct AuthView: View {
                 }
                 .scrollDismissesKeyboard(.interactively)
             }
-        }
-        .overlay(alignment: .topTrailing) {
-            Button {
-                showServer = true
-            } label: {
-                Image(systemName: "gearshape.fill")
-                    .foregroundStyle(Theme.muted)
-                    .frame(width: 44, height: 44)
-            }
-            .accessibilityLabel("Server settings")
-            .padding(.trailing, 8)
-        }
-        .sheet(isPresented: $showServer) {
-            ServerSettingsSheet()
-                .presentationDetents([.height(220)])
-                .presentationDragIndicator(.visible)
         }
         .animation(.snappy, value: mode)
         .animation(.snappy, value: showEmailForm)
@@ -106,24 +97,23 @@ struct AuthView: View {
                 }
             }
 
-            Button {
-                mode = mode == .register ? .login : .register
-                password = ""
-            } label: {
-                Group {
-                    if mode == .register {
-                        Text("Already have an account? ") + Text("Log in").fontWeight(.semibold).foregroundColor(Theme.blue)
-                    } else {
-                        Text("New to Drinkly? ") + Text("Create an account").fontWeight(.semibold).foregroundColor(Theme.blue)
-                    }
+            VStack(spacing: 8) {
+                Text(mode == .register ? "Already have an account?" : "New to Drinkly?")
+                    .font(.subheadline)
+                    .foregroundStyle(Theme.muted)
+                Button {
+                    mode = mode == .register ? .login : .register
+                    password = ""
+                } label: {
+                    Text(mode == .register ? "Log in" : "Create an account")
+                        .font(.headline)
+                        .frame(maxWidth: .infinity)
+                        .padding(.vertical, 6)
                 }
-                .font(.subheadline)
-                .foregroundStyle(Theme.muted)
-                .padding(.vertical, 6)
-                .frame(maxWidth: .infinity)
-                .contentShape(Rectangle())
+                .secondaryCapsuleButton()
+                .disabled(busy != nil)
             }
-            .buttonStyle(.plain)
+            .padding(.top, 4)
         }
         .padding(22)
         .background(Theme.card, in: RoundedRectangle(cornerRadius: 28))
@@ -248,22 +238,5 @@ private struct ProviderMark: View {
         case .email:
             Image(systemName: "envelope.fill").foregroundStyle(Theme.blue)
         }
-    }
-}
-
-/// The backend address, reachable before signing in, since a phone needs the computer's address.
-struct ServerSettingsSheet: View {
-    @EnvironmentObject private var model: AppModel
-
-    var body: some View {
-        VStack(alignment: .leading, spacing: 10) {
-            Text("Server")
-                .font(.headline)
-                .foregroundStyle(Theme.ink)
-            CommitTextField(value: model.settings.backendUrl, isURL: true) { model.settings.backendUrl = $0 }
-        }
-        .padding(24)
-        .frame(maxHeight: .infinity, alignment: .top)
-        .background(Theme.card)
     }
 }

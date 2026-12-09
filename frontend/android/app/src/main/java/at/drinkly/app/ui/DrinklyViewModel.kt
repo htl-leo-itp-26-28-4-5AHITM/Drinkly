@@ -228,7 +228,7 @@ class DrinklyViewModel(app: Application) : AndroidViewModel(app) {
         showBanner(
             false,
             if (error is DrinklyApi.ApiException) error.message.orEmpty()
-            else "Can't reach the server. Check its address behind the gear icon.",
+            else "Can't reach the server. Check its address under Developer Settings.",
         )
     }
 

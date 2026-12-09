@@ -8,7 +8,6 @@ import androidx.compose.animation.togetherWith
 import androidx.compose.foundation.Image
 import androidx.compose.foundation.background
 import androidx.compose.foundation.border
-import androidx.compose.foundation.clickable
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.BoxWithConstraints
@@ -29,19 +28,16 @@ import androidx.compose.foundation.layout.widthIn
 import androidx.compose.foundation.rememberScrollState
 import androidx.compose.foundation.shape.CircleShape
 import androidx.compose.foundation.shape.RoundedCornerShape
-import androidx.compose.foundation.text.KeyboardActions
 import androidx.compose.foundation.verticalScroll
 import androidx.compose.material.icons.Icons
 import androidx.compose.material.icons.rounded.Email
 import androidx.compose.material.icons.rounded.Lock
-import androidx.compose.material.icons.rounded.Settings
 import androidx.compose.material.icons.rounded.WaterDrop
 import androidx.compose.material3.Button
 import androidx.compose.material3.CircularProgressIndicator
 import androidx.compose.material3.ExperimentalMaterial3Api
 import androidx.compose.material3.Icon
-import androidx.compose.material3.IconButton
-import androidx.compose.material3.ModalBottomSheet
+import androidx.compose.material3.OutlinedButton
 import androidx.compose.material3.Text
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.getValue
@@ -59,22 +55,18 @@ import androidx.compose.ui.focus.focusRequester
 import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.platform.LocalFocusManager
 import androidx.compose.ui.res.painterResource
-import androidx.compose.ui.semantics.Role
 import androidx.compose.ui.semantics.heading
 import androidx.compose.ui.semantics.semantics
-import androidx.compose.ui.text.SpanStyle
-import androidx.compose.ui.text.buildAnnotatedString
 import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.text.input.ImeAction
 import androidx.compose.ui.text.input.KeyboardType
-import androidx.compose.ui.text.style.TextAlign
-import androidx.compose.ui.text.withStyle
 import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
 import at.drinkly.app.R
 import at.drinkly.app.data.HydrationStatus
 import at.drinkly.app.data.SignInMethod
 import at.drinkly.app.ui.components.CommitTextField
+import at.drinkly.app.ui.components.DeveloperSettingsCard
 import at.drinkly.app.ui.components.HydrationScene
 import at.drinkly.app.ui.components.InputField
 import at.drinkly.app.ui.components.OrDivider
@@ -87,7 +79,7 @@ import kotlinx.coroutines.launch
 
 /**
  * The first screen when signed out: a card to create an account with email or Google, Apple or Facebook,
- * which turns into a login form behind "Already have an account?".
+ * which turns into a login form behind "Already have an account?". The server address is under Developer Settings.
  */
 @OptIn(ExperimentalMaterial3Api::class)
 @Composable
@@ -105,7 +97,6 @@ fun AuthScreen(
     var email by rememberSaveable { mutableStateOf("") }
     var password by remember { mutableStateOf("") }
     var busy by remember { mutableStateOf(false) }
-    var showServer by remember { mutableStateOf(false) }
     val scope = rememberCoroutineScope()
     val focus = LocalFocusManager.current
 
@@ -145,92 +136,77 @@ fun AuthScreen(
             ) {
                 Header()
 
-                val cardShape = RoundedCornerShape(28.dp)
-                Column(
-                    Modifier
-                        .widthIn(max = 480.dp)
-                        .fillMaxWidth()
-                        .shadow(20.dp, cardShape, ambientColor = DrinklyColors.Shadow, spotColor = DrinklyColors.Shadow.copy(alpha = 0.2f))
-                        .clip(cardShape)
-                        .background(DrinklyColors.Card)
-                        .padding(22.dp),
-                    verticalArrangement = Arrangement.spacedBy(18.dp),
-                ) {
-                    Text(
-                        if (login) "Welcome back" else "Create your account",
-                        Modifier.semantics { heading() },
-                        fontSize = 22.sp, fontWeight = FontWeight.SemiBold, color = DrinklyColors.Ink,
-                    )
+                Column(Modifier.widthIn(max = 480.dp).fillMaxWidth(), verticalArrangement = Arrangement.spacedBy(14.dp)) {
+                    val cardShape = RoundedCornerShape(28.dp)
+                    Column(
+                        Modifier
+                            .widthIn(max = 480.dp)
+                            .fillMaxWidth()
+                            .shadow(20.dp, cardShape, ambientColor = DrinklyColors.Shadow, spotColor = DrinklyColors.Shadow.copy(alpha = 0.2f))
+                            .clip(cardShape)
+                            .background(DrinklyColors.Card)
+                            .padding(22.dp),
+                        verticalArrangement = Arrangement.spacedBy(18.dp),
+                    ) {
+                        Text(
+                            if (login) "Welcome back" else "Create your account",
+                            Modifier.semantics { heading() },
+                            fontSize = 22.sp, fontWeight = FontWeight.SemiBold, color = DrinklyColors.Ink,
+                        )
 
-                    AnimatedContent(login || showEmailForm, transitionSpec = { fadeIn() togetherWith fadeOut() }, label = "email") { form ->
-                        if (form) {
-                            EmailForm(
-                                login = login, email = email, password = password, busy = busy,
-                                onEmail = { email = it }, onPassword = { password = it }, onSubmit = ::submit,
-                            )
-                        } else {
-                            Button(
-                                onClick = { showEmailForm = true },
+                        AnimatedContent(login || showEmailForm, transitionSpec = { fadeIn() togetherWith fadeOut() }, label = "email") { form ->
+                            if (form) {
+                                EmailForm(
+                                    login = login, email = email, password = password, busy = busy,
+                                    onEmail = { email = it }, onPassword = { password = it }, onSubmit = ::submit,
+                                )
+                            } else {
+                                Button(
+                                    onClick = { showEmailForm = true },
+                                    enabled = !busy && !ssoBusy,
+                                    modifier = Modifier.fillMaxWidth().height(52.dp),
+                                ) {
+                                    Icon(Icons.Rounded.Email, contentDescription = null, modifier = Modifier.size(20.dp))
+                                    Spacer(Modifier.width(10.dp))
+                                    Text("Sign up with email", fontSize = 16.sp, fontWeight = FontWeight.SemiBold)
+                                }
+                            }
+                        }
+
+                        OrDivider()
+
+                        Column(verticalArrangement = Arrangement.spacedBy(10.dp)) {
+                            listOf(SignInMethod.GOOGLE, SignInMethod.APPLE, SignInMethod.FACEBOOK).forEach { provider ->
+                                ProviderButton(provider, enabled = !busy && !ssoBusy, onClick = { onSso(provider) })
+                            }
+                        }
+                        AnimatedVisibility(ssoBusy) {
+                            Row(Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.Center) {
+                                CircularProgressIndicator(Modifier.size(22.dp), strokeWidth = 2.dp)
+                            }
+                        }
+
+                        Column(horizontalAlignment = Alignment.CenterHorizontally, verticalArrangement = Arrangement.spacedBy(8.dp)) {
+                            Text(if (login) "New to Drinkly?" else "Already have an account?", fontSize = 15.sp, color = DrinklyColors.Muted)
+                            OutlinedButton(
+                                onClick = {
+                                    login = !login
+                                    password = ""
+                                },
                                 enabled = !busy && !ssoBusy,
                                 modifier = Modifier.fillMaxWidth().height(52.dp),
                             ) {
-                                Icon(Icons.Rounded.Email, contentDescription = null, modifier = Modifier.size(20.dp))
-                                Spacer(Modifier.width(10.dp))
-                                Text("Sign up with email", fontSize = 16.sp, fontWeight = FontWeight.SemiBold)
+                                Text(if (login) "Create an account" else "Log in", fontSize = 16.sp, fontWeight = FontWeight.SemiBold)
                             }
                         }
                     }
 
-                    OrDivider()
-
-                    Column(verticalArrangement = Arrangement.spacedBy(10.dp)) {
-                        listOf(SignInMethod.GOOGLE, SignInMethod.APPLE, SignInMethod.FACEBOOK).forEach { provider ->
-                            ProviderButton(provider, enabled = !busy && !ssoBusy, onClick = { onSso(provider) })
-                        }
+                    DeveloperSettingsCard {
+                        Text("Server", fontWeight = FontWeight.SemiBold, color = DrinklyColors.Ink)
+                        Spacer(Modifier.height(6.dp))
+                        CommitTextField(backendUrl, onCommit = onBackendUrl, keyboardType = KeyboardType.Uri)
                     }
-                    AnimatedVisibility(ssoBusy) {
-                        Row(Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.Center) {
-                            CircularProgressIndicator(Modifier.size(22.dp), strokeWidth = 2.dp)
-                        }
-                    }
-
-                    Text(
-                        buildAnnotatedString {
-                            append(if (login) "New to Drinkly? " else "Already have an account? ")
-                            withStyle(SpanStyle(color = DrinklyColors.Blue, fontWeight = FontWeight.SemiBold)) {
-                                append(if (login) "Create an account" else "Log in")
-                            }
-                        },
-                        Modifier
-                            .fillMaxWidth()
-                            .clip(RoundedCornerShape(12.dp))
-                            .clickable(role = Role.Button) {
-                                login = !login
-                                password = ""
-                            }
-                            .padding(vertical = 8.dp),
-                        fontSize = 15.sp,
-                        color = DrinklyColors.Muted,
-                        textAlign = TextAlign.Center,
-                    )
                 }
-            }
-        }
-
-        IconButton(
-            onClick = { showServer = true },
-            modifier = Modifier.align(Alignment.TopEnd).statusBarsPadding().padding(4.dp),
-        ) {
-            Icon(Icons.Rounded.Settings, contentDescription = "Server settings", tint = DrinklyColors.Muted)
-        }
-    }
-
-    if (showServer) {
-        ModalBottomSheet(onDismissRequest = { showServer = false }, containerColor = DrinklyColors.Card) {
-            Column(Modifier.padding(start = 24.dp, end = 24.dp, bottom = 32.dp)) {
-                Text("Server", fontSize = 17.sp, fontWeight = FontWeight.SemiBold, color = DrinklyColors.Ink)
-                Spacer(Modifier.height(10.dp))
-                CommitTextField(backendUrl, onCommit = onBackendUrl, keyboardType = KeyboardType.Uri)
             }
         }
     }

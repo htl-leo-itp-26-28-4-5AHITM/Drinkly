@@ -278,7 +278,7 @@ final class AppModel: ObservableObject {
     func showFailure(_ error: Error) {
         let message = switch error {
         case let error as DrinklyAPI.ServerError: error.message
-        case is URLError: "Can't reach the server. Check its address behind the gear icon."
+        case is URLError: "Can't reach the server. Check its address under Developer Settings."
         default: error.localizedDescription
         }
         showBanner(.failure, message)

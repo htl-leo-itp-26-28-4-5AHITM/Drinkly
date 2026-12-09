@@ -175,3 +175,35 @@ struct FormError: View {
             .frame(maxWidth: .infinity, alignment: .leading)
     }
 }
+
+/// A card titled "Developer Settings" that stays collapsed until tapped, for things like the server address.
+struct DeveloperSettingsCard<Content: View>: View {
+    @ViewBuilder var content: Content
+    @State private var expanded = false
+
+    var body: some View {
+        Card {
+            Button {
+                withAnimation(.snappy) { expanded.toggle() }
+            } label: {
+                HStack {
+                    Text("Developer Settings")
+                        .font(.footnote.weight(.semibold))
+                        .foregroundStyle(Theme.muted)
+                    Spacer()
+                    Image(systemName: "chevron.down")
+                        .font(.footnote.weight(.semibold))
+                        .foregroundStyle(Theme.muted)
+                        .rotationEffect(.degrees(expanded ? 180 : 0))
+                }
+                .contentShape(Rectangle())
+            }
+            .buttonStyle(.plain)
+            .accessibilityValue(expanded ? "Expanded" : "Collapsed")
+
+            if expanded {
+                content
+            }
+        }
+    }
+}
