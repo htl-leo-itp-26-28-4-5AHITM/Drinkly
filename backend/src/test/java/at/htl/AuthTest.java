@@ -87,6 +87,15 @@ class AuthTest {
     }
 
     @Test
+    void patchCanBeSentAsPostWithAnOverride() {
+        String token = register();
+        as(token).header("X-HTTP-Method-Override", "PATCH").body(Map.of("name", "Bea"))
+                .post("/me")
+                .then().statusCode(200)
+                .body("name", equalTo("Bea"));
+    }
+
+    @Test
     void emailCannotBeChangedToOneThatIsTaken() {
         String taken = uniqueEmail();
         register(taken, "correct horse");
