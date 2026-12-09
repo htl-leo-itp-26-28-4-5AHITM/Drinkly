@@ -91,10 +91,14 @@ import at.drinkly.app.data.HydrationStatus
 import at.drinkly.app.ui.Dashboard
 import at.drinkly.app.ui.components.BottleIllustration
 import at.drinkly.app.ui.components.HydrationScene
+import at.drinkly.app.ui.components.WaterSurface
+import at.drinkly.app.ui.components.rememberWaterSurface
+import at.drinkly.app.ui.components.underwater
 import at.drinkly.app.ui.components.pressScale
 import at.drinkly.app.ui.components.pressable
 import at.drinkly.app.ui.theme.DrinklyColors
 import at.drinkly.app.ui.theme.accent
+import at.drinkly.app.ui.theme.accentOnWater
 import at.drinkly.app.ui.theme.water
 import kotlinx.coroutines.flow.first
 import kotlinx.coroutines.withTimeoutOrNull
@@ -114,6 +118,7 @@ fun TodayScreen(
 
     val accent by animateColorAsState(d.status.accent, label = "accent")
     val water by animateColorAsState(d.status.water, label = "water")
+    val accentOnWater by animateColorAsState(d.status.accentOnWater, label = "accentOnWater")
     // Water follows new drinks slowly; Animatable so the intro can snap it to the current level first
     val fill = remember { Animatable(d.progress) }
     LaunchedEffect(d.progress) { fill.animateTo(d.progress, spring(stiffness = Spring.StiffnessVeryLow)) }
@@ -138,10 +143,11 @@ fun TodayScreen(
     // While an intro is requested but hasn't started yet (the effect runs a frame later), show 0, not the old value
     val introFactor = if (playIntro && !introRunning) 0f else intro.value
     val shownMl = (animatedMl * introFactor).roundToInt()
+    val surface = rememberWaterSurface { fill.value * introFactor }
 
     Box(Modifier.fillMaxSize()) {
         HydrationScene(
-            fill = fill.value * introFactor,
+            surface = surface,
             water = water,
             modifier = Modifier.fillMaxSize(),
         )
@@ -157,7 +163,7 @@ fun TodayScreen(
             Row(verticalAlignment = Alignment.CenterVertically) {
                 BottlePill(d.bottle, onBottle)
                 Spacer(Modifier.weight(1f))
-                SyncButton(d, onRefresh)
+                SyncButton(d, surface, onRefresh)
             }
             Spacer(Modifier.height(24.dp))
             Text(
@@ -165,7 +171,7 @@ fun TodayScreen(
                 fontSize = 24.sp,
                 fontWeight = FontWeight.SemiBold,
                 color = DrinklyColors.Navy,
-                modifier = Modifier.semantics { heading() },
+                modifier = Modifier.underwater(surface, DrinklyColors.NavyOnWater).semantics { heading() },
             )
         }
 
@@ -183,7 +189,7 @@ fun TodayScreen(
                 Spacer(Modifier.width(6.dp))
                 Text(
                     litersValue(shownMl),
-                    Modifier.alignByBaseline(),
+                    Modifier.alignByBaseline().underwater(surface, accentOnWater),
                     fontSize = 136.sp,
                     lineHeight = 136.sp,
                     fontWeight = FontWeight.SemiBold,
@@ -191,9 +197,9 @@ fun TodayScreen(
                     color = accent,
                 )
                 Spacer(Modifier.width(6.dp))
-                Text("L", Modifier.alignByBaseline(), fontSize = 40.sp, fontWeight = FontWeight.SemiBold, color = accent)
+                Text("L", Modifier.alignByBaseline().underwater(surface, accentOnWater), fontSize = 40.sp, fontWeight = FontWeight.SemiBold, color = accent)
             }
-            StreakLine(d.streak)
+            StreakLine(d.streak, surface)
             // The status card is hidden for now; bring it back with StatusCard(d.message, d.streak)
         }
 
@@ -271,7 +277,7 @@ private fun greeting(hour: Int) = when (hour) {
 
 /** The streak as a small line under the number: a warm flame while it runs, grey at zero. */
 @Composable
-private fun StreakLine(streak: Int) {
+private fun StreakLine(streak: Int, surface: WaterSurface) {
     val active = streak > 0
     Row(
         Modifier.clearAndSetSemantics { contentDescription = "$streak-day streak" },
@@ -284,7 +290,9 @@ private fun StreakLine(streak: Int) {
         )
         Spacer(Modifier.width(2.dp))
         Text(
-            "$streak", fontSize = 24.sp, fontWeight = FontWeight.Bold,
+            "$streak",
+            Modifier.underwater(surface, if (active) DrinklyColors.NavyOnWater else DrinklyColors.MutedOnWater),
+            fontSize = 24.sp, fontWeight = FontWeight.Bold,
             color = if (active) DrinklyColors.Navy else DrinklyColors.Muted,
         )
     }
@@ -342,14 +350,19 @@ private fun BottlePill(bottle: BottleState, onClick: () -> Unit) {
 
 /** Backend status as a cloud; tap to reload. */
 @Composable
-private fun SyncButton(d: Dashboard, onRefresh: () -> Unit) {
+private fun SyncButton(d: Dashboard, surface: WaterSurface, onRefresh: () -> Unit) {
     val (icon, description) = when {
         d.sync.error != null -> Icons.Rounded.CloudOff to "Backend offline, tap to retry"
         d.sync.live -> Icons.Rounded.CloudDone to "Live connection to the backend"
         else -> Icons.Rounded.CloudSync to "Connecting to the backend"
     }
     IconButton(onClick = onRefresh) {
-        Icon(icon, contentDescription = description, tint = if (d.sync.error != null) DrinklyColors.Red else DrinklyColors.Blue)
+        val error = d.sync.error != null
+        Icon(
+            icon, contentDescription = description,
+            modifier = Modifier.underwater(surface, if (error) DrinklyColors.RedOnWater else DrinklyColors.BlueOnWater),
+            tint = if (error) DrinklyColors.Red else DrinklyColors.Blue,
+        )
     }
 }
 
