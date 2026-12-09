@@ -1,8 +1,8 @@
 import SwiftUI
 
 /// After signing up or logging in: shows the first bottle found in large, to connect it with one tap,
-/// or another one from the list, or to go on without a bottle. A bottle this phone already knows connects by
-/// itself and is confirmed here.
+/// or another one from the list, or to go on without a bottle (after asking). A bottle this phone already
+/// knows connects by itself and is shown as connected; the user always goes on with "Continue".
 struct BottleSetupView: View {
     private enum Phase { case searching, found, connecting, connected }
 
@@ -12,6 +12,7 @@ struct BottleSetupView: View {
     /// The bottle the user asked to connect.
     @State private var chosenId: String?
     @State private var showList = false
+    @State private var confirmSkip = false
     @State private var pulse = false
 
     private var nearby: [NearbyBottle] { model.bottle.nearby }
@@ -69,14 +70,13 @@ struct BottleSetupView: View {
             // Keep showing the same bottle while others come and go
             if featuredId == nil { featuredId = id }
         }
-        .onChange(of: phase) { _, phase in
-            guard phase == .connected else { return }
-            Task {
-                try? await Task.sleep(for: .seconds(1.2))
-                model.finishBottleSetup()
-            }
-        }
         .sheet(isPresented: $showList) { list }
+        .alert("Continue without a bottle?", isPresented: $confirmSkip) {
+            Button("Continue") { model.finishBottleSetup() }
+            Button("Cancel", role: .cancel) {}
+        } message: {
+            Text("You can connect your bottle later in Profile.")
+        }
         .animation(.smooth, value: phase)
         .animation(.smooth, value: featured?.id)
         .sensoryFeedback(.success, trigger: phase == .connected)
@@ -150,14 +150,18 @@ struct BottleSetupView: View {
 
     private var connectButton: some View {
         Button {
-            if let featured { connect(featured) }
+            if phase == .connected {
+                model.finishBottleSetup()
+            } else if let featured {
+                connect(featured)
+            }
         } label: {
             ZStack {
                 switch phase {
                 case .connecting:
                     ProgressView().tint(.white)
                 case .connected:
-                    Label("Connected", systemImage: "checkmark")
+                    Text("Continue")
                 default:
                     Text("Connect")
                 }
@@ -167,7 +171,7 @@ struct BottleSetupView: View {
             .padding(.vertical, 6)
         }
         .prominentCapsuleButton()
-        .disabled(phase != .found)
+        .disabled(phase == .searching || phase == .connecting)
     }
 
     private var links: some View {
@@ -176,13 +180,14 @@ struct BottleSetupView: View {
                 Button("Select another bottle") { showList = true }
                     .padding(.vertical, 8)
             }
-            Button("Continue without bottle") { model.finishBottleSetup() }
-                .padding(.vertical, 8)
+            if phase != .connected {
+                Button("Continue without bottle") { confirmSkip = true }
+                    .padding(.vertical, 8)
+            }
         }
         .font(.subheadline.weight(.semibold))
         .foregroundStyle(Theme.blue)
         .buttonStyle(.plain)
-        .disabled(phase == .connected)
     }
 
     private func connect(_ bottle: NearbyBottle) {

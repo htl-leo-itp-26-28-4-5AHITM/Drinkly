@@ -31,8 +31,8 @@ import androidx.compose.foundation.shape.CircleShape
 import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.foundation.verticalScroll
 import androidx.compose.material.icons.Icons
-import androidx.compose.material.icons.rounded.Check
 import androidx.compose.material.icons.rounded.CheckCircle
+import androidx.compose.material3.AlertDialog
 import androidx.compose.material3.Button
 import androidx.compose.material3.CircularProgressIndicator
 import androidx.compose.material3.ExperimentalMaterial3Api
@@ -70,7 +70,6 @@ import at.drinkly.app.ui.components.SectionCard
 import at.drinkly.app.ui.components.rememberWaterSurface
 import at.drinkly.app.ui.theme.DrinklyColors
 import at.drinkly.app.ui.theme.water
-import kotlinx.coroutines.delay
 import java.time.Instant
 
 private enum class SetupPhase { SEARCHING, FOUND, CONNECTING, CONNECTED }
@@ -93,6 +92,7 @@ fun BottleSetupScreen(
     // The bottle the user asked to connect
     var chosenId by rememberSaveable { mutableStateOf<String?>(null) }
     var showList by rememberSaveable { mutableStateOf(false) }
+    var confirmSkip by rememberSaveable { mutableStateOf(false) }
 
     DisposableEffect(Unit) {
         onDiscovering(true)
@@ -116,11 +116,7 @@ fun BottleSetupScreen(
 
     val haptics = LocalHapticFeedback.current
     LaunchedEffect(phase) {
-        if (phase == SetupPhase.CONNECTED) {
-            haptics.performHapticFeedback(HapticFeedbackType.Confirm)
-            delay(1200)
-            onDone()
-        }
+        if (phase == SetupPhase.CONNECTED) haptics.performHapticFeedback(HapticFeedbackType.Confirm)
     }
 
     fun connect(target: NearbyBottle) {
@@ -153,30 +149,43 @@ fun BottleSetupScreen(
             Spacer(Modifier.weight(1f))
 
             Button(
-                onClick = { featured?.let(::connect) },
-                enabled = phase == SetupPhase.FOUND,
+                onClick = { if (phase == SetupPhase.CONNECTED) onDone() else featured?.let(::connect) },
+                enabled = phase == SetupPhase.FOUND || phase == SetupPhase.CONNECTED,
                 modifier = Modifier.widthIn(max = 480.dp).fillMaxWidth().height(56.dp),
             ) {
                 when (phase) {
                     SetupPhase.CONNECTING -> CircularProgressIndicator(Modifier.size(22.dp), strokeWidth = 2.dp)
-                    SetupPhase.CONNECTED -> {
-                        Icon(Icons.Rounded.Check, contentDescription = null, modifier = Modifier.size(20.dp))
-                        Spacer(Modifier.width(8.dp))
-                        Text("Connected", fontSize = 17.sp, fontWeight = FontWeight.SemiBold)
-                    }
+                    SetupPhase.CONNECTED -> Text("Continue", fontSize = 17.sp, fontWeight = FontWeight.SemiBold)
                     else -> Text("Connect", fontSize = 17.sp, fontWeight = FontWeight.SemiBold)
                 }
             }
             Spacer(Modifier.height(8.dp))
             if (nearby.isNotEmpty()) {
-                TextButton(onClick = { showList = true }, enabled = phase != SetupPhase.CONNECTED) {
+                TextButton(onClick = { showList = true }) {
                     Text("Select another bottle", fontWeight = FontWeight.SemiBold)
                 }
             }
-            TextButton(onClick = onDone, enabled = phase != SetupPhase.CONNECTED) {
-                Text("Continue without bottle", fontWeight = FontWeight.SemiBold)
+            if (phase != SetupPhase.CONNECTED) {
+                TextButton(onClick = { confirmSkip = true }) {
+                    Text("Continue without bottle", fontWeight = FontWeight.SemiBold)
+                }
             }
         }
+    }
+
+    if (confirmSkip) {
+        AlertDialog(
+            onDismissRequest = { confirmSkip = false },
+            title = { Text("Continue without a bottle?") },
+            text = { Text("You can connect your bottle later in Profile.") },
+            confirmButton = {
+                TextButton(onClick = {
+                    confirmSkip = false
+                    onDone()
+                }) { Text("Continue") }
+            },
+            dismissButton = { TextButton(onClick = { confirmSkip = false }) { Text("Cancel") } },
+        )
     }
 
     if (showList) {
