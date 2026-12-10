@@ -3,123 +3,84 @@ import SwiftUI
 
 struct ProfileView: View {
     @EnvironmentObject private var model: AppModel
-    @State private var showDeveloper = false
+    @State private var showEditProfile = false
 
     var body: some View {
         let settings = model.settings
 
-        ScrollView {
-            VStack(alignment: .leading, spacing: 14) {
-                HStack(spacing: 16) {
-                    Text(settings.username.prefix(2).uppercased())
-                        .font(.title2.weight(.semibold))
-                        .foregroundStyle(.white)
-                        .frame(width: 64, height: 64)
-                        .background(Theme.blue, in: Circle())
-                    VStack(alignment: .leading, spacing: 2) {
-                        Text(settings.username).font(.title2.weight(.semibold)).foregroundStyle(Theme.ink)
-                        Text("\(model.streak)-day streak · \(Liters.text(settings.goalMl)) goal").foregroundStyle(Theme.muted)
-                    }
-                }
-
-                Card(title: "Name") {
-                    CommitTextField(value: settings.username) { model.settings.username = $0 }
-                }
-
-                Card(title: "Daily goal") {
-                    Text(Liters.text(settings.goalMl))
-                        .font(.title2.weight(.semibold))
-                        .monospacedDigit()
-                        .foregroundStyle(Theme.blue)
-                    Slider(
-                        value: Binding(
-                            get: { Double(model.settings.goalMl) },
-                            set: { model.settings.goalMl = Int($0) }
-                        ),
-                        in: 1000...4000,
-                        step: 50
-                    )
-                    .tint(Theme.blue)
-                    Stepper(value: $model.settings.weightKg, in: 30...200) {
-                        HStack {
-                            Text("Body weight").foregroundStyle(Theme.ink)
-                            Spacer()
-                            Text("\(settings.weightKg) kg").fontWeight(.semibold).foregroundStyle(Theme.ink)
-                        }
-                    }
-                    let suggested = Hydration.suggestedGoal(weightKg: settings.weightKg)
-                    HStack {
-                        Text("Suggested: \(Liters.text(suggested))").font(.footnote).foregroundStyle(Theme.muted)
-                        Spacer()
-                        Button("Use as goal") {
-                            model.settings.goalMl = min(max(suggested, 1000), 4000)
-                        }
-                        .disabled(suggested == settings.goalMl)
-                        .tint(Theme.blue)
-                    }
-                }
-
-                Card(title: "Goal over time") {
-                    GoalHistoryChart(history: model.goalHistory, current: settings.goalMl, today: model.now)
-                }
-
-                Card(title: "Bottle") {
-                    HStack(spacing: 14) {
-                        BottleIllustration(dimmed: model.bottle.link != .connected)
-                            .frame(width: 28, height: 70)
+        ScrollViewReader { proxy in
+            ScrollView {
+                VStack(alignment: .leading, spacing: 14) {
+                    HStack(spacing: 16) {
+                        Text(model.account?.initials ?? "")
+                            .font(.title2.weight(.semibold))
+                            .foregroundStyle(.white)
+                            .frame(width: 64, height: 64)
+                            .background(Theme.blue, in: Circle())
                         VStack(alignment: .leading, spacing: 2) {
-                            Text(model.bottle.name).fontWeight(.semibold).foregroundStyle(Theme.ink)
-                            Text(bottleStatus).font(.footnote).foregroundStyle(Theme.muted)
+                            Text(model.account?.name ?? "").font(.title2.weight(.semibold)).foregroundStyle(Theme.ink)
+                            Text("\(model.streak)-day streak · \(Liters.text(settings.goalMl)) goal").foregroundStyle(Theme.muted)
                         }
-                        Spacer()
-                        Button(model.bottle.link == .disconnected ? "Connect" : "Disconnect") { model.toggleBottle() }
-                            .prominentCapsuleButton(size: .regular)
                     }
-                    if model.bottle.link == .connected && model.canSimulateSips {
-                        Button {
-                            model.simulateSip(milliliters: 250)
-                        } label: {
-                            Text("Simulate a \(Liters.text(250)) sip").frame(maxWidth: .infinity)
-                        }
-                        .secondaryCapsuleButton()
-                    }
-                    if model.bottle.link == .connected && model.canRingBottle {
-                        Button {
-                            model.ringBottle()
-                        } label: {
-                            Text("Find my bottle").frame(maxWidth: .infinity)
-                        }
-                        .secondaryCapsuleButton()
-                    }
-                }
 
-                Card(title: "Appearance") {
-                    Picker("Appearance", selection: $model.settings.appearance) {
-                        ForEach(Appearance.allCases) { Text($0.title).tag($0) }
-                    }
-                    .pickerStyle(.segmented)
-                }
-
-                Card {
                     Button {
-                        withAnimation(.snappy) { showDeveloper.toggle() }
+                        showEditProfile = true
                     } label: {
-                        HStack {
-                            Text("Developer Settings")
-                                .font(.footnote.weight(.semibold))
-                                .foregroundStyle(Theme.muted)
-                            Spacer()
-                            Image(systemName: "chevron.down")
-                                .font(.footnote.weight(.semibold))
-                                .foregroundStyle(Theme.muted)
-                                .rotationEffect(.degrees(showDeveloper ? 180 : 0))
-                        }
-                        .contentShape(Rectangle())
+                        Label("Edit Profile", systemImage: "person.crop.circle")
+                            .fontWeight(.semibold)
+                            .frame(maxWidth: .infinity)
+                            .padding(.vertical, 6)
                     }
-                    .buttonStyle(.plain)
-                    .accessibilityValue(showDeveloper ? "Expanded" : "Collapsed")
+                    .secondaryCapsuleButton()
 
-                    if showDeveloper {
+                    Card(title: "Daily goal") {
+                        Text(Liters.text(settings.goalMl))
+                            .font(.title2.weight(.semibold))
+                            .monospacedDigit()
+                            .foregroundStyle(Theme.blue)
+                        Slider(
+                            value: Binding(
+                                get: { Double(model.settings.goalMl) },
+                                set: { model.settings.goalMl = Int($0) }
+                            ),
+                            in: 1000...4000,
+                            step: 50
+                        )
+                        .tint(Theme.blue)
+                        Stepper(value: $model.settings.weightKg, in: 30...200) {
+                            HStack {
+                                Text("Body weight").foregroundStyle(Theme.ink)
+                                Spacer()
+                                Text("\(settings.weightKg) kg").fontWeight(.semibold).foregroundStyle(Theme.ink)
+                            }
+                        }
+                        let suggested = Hydration.suggestedGoal(weightKg: settings.weightKg)
+                        HStack {
+                            Text("Suggested: \(Liters.text(suggested))").font(.footnote).foregroundStyle(Theme.muted)
+                            Spacer()
+                            Button("Use as goal") {
+                                model.settings.goalMl = min(max(suggested, 1000), 4000)
+                            }
+                            .disabled(suggested == settings.goalMl)
+                            .tint(Theme.blue)
+                        }
+                    }
+
+                    Card(title: "Goal over time") {
+                        GoalHistoryChart(history: model.goalHistory, current: settings.goalMl, today: model.now)
+                    }
+
+                    BottleCards()
+                    .id(Self.bottleAnchor)
+
+                    Card(title: "Appearance") {
+                        Picker("Appearance", selection: $model.settings.appearance) {
+                            ForEach(Appearance.allCases) { Text($0.title).tag($0) }
+                        }
+                        .pickerStyle(.segmented)
+                    }
+
+                    DeveloperSettingsCard {
                         Text("Server").fontWeight(.semibold).foregroundStyle(Theme.ink)
                         CommitTextField(value: settings.backendUrl, isURL: true) { model.settings.backendUrl = $0 }
                         HStack(spacing: 8) {
@@ -128,24 +89,34 @@ struct ProfileView: View {
                         }
                     }
                 }
+                .padding(.horizontal, 20)
+                .padding(.top, 16)
+                .padding(.bottom, 16)
+
+                Button("Log out", role: .destructive) { model.logout() }
+                    .fontWeight(.semibold)
+                    .tint(Theme.red)
+                    .padding(.bottom, 24)
             }
-            .padding(.horizontal, 20)
-            .padding(.top, 16)
-            .padding(.bottom, 16)
+            .onAppear { showBottleIfAsked(proxy) }
+            .onChange(of: model.showBottleRequest) { showBottleIfAsked(proxy) }
         }
         .scrollDismissesKeyboard(.interactively)
+        .sheet(isPresented: $showEditProfile) {
+            EditProfileView()
+        }
     }
 
-    private var bottleStatus: String {
-        switch model.bottle.link {
-        case .connected:
-            ([
-                "Paired",
-                "battery \(model.bottle.batteryPercent ?? 0)%" + (model.bottle.charging ? " (charging)" : ""),
-                model.bottle.fillMl.map { "\(Liters.text($0)) left" },
-            ] as [String?]).compactMap { $0 }.joined(separator: " · ")
-        case .connecting: "Pairing…"
-        case .disconnected: "Not connected"
+    private static let bottleAnchor = "bottle"
+
+    /// Today's bottle pill asks to show the bottle; scrolls there once Profile is on screen.
+    private func showBottleIfAsked(_ proxy: ScrollViewProxy) {
+        guard model.showBottleRequest != nil else { return }
+        model.showBottleRequest = nil
+        Task {
+            // Right after switching tabs the layout isn't done yet
+            try? await Task.sleep(for: .milliseconds(80))
+            withAnimation(.smooth) { proxy.scrollTo(Self.bottleAnchor, anchor: .top) }
         }
     }
 
@@ -207,45 +178,5 @@ private struct GoalHistoryChart: View {
         }
         .frame(height: 130)
         .accessibilityLabel("Daily goal over time, currently \(Liters.text(current))")
-    }
-}
-
-/// Text field that only saves when confirmed, so the backend isn't re-queried on every keystroke.
-private struct CommitTextField: View {
-    let value: String
-    var isURL = false
-    let onCommit: (String) -> Void
-
-    @State private var text = ""
-
-    init(value: String, isURL: Bool = false, onCommit: @escaping (String) -> Void) {
-        self.value = value
-        self.isURL = isURL
-        self.onCommit = onCommit
-    }
-
-    private var trimmed: String { text.trimmingCharacters(in: .whitespaces) }
-    private var changed: Bool { !trimmed.isEmpty && trimmed != value }
-
-    var body: some View {
-        HStack {
-            TextField("", text: $text)
-                .keyboardType(isURL ? .URL : .default)
-                .textInputAutocapitalization(.never)
-                .autocorrectionDisabled()
-                .submitLabel(.done)
-                .onSubmit { if changed { onCommit(trimmed) } }
-            if changed {
-                Button { onCommit(trimmed) } label: {
-                    Image(systemName: "checkmark.circle.fill").font(.title3).foregroundStyle(Theme.blue)
-                }
-                .accessibilityLabel("Save")
-            }
-        }
-        .padding(.horizontal, 14)
-        .padding(.vertical, 12)
-        .background(Theme.sky, in: RoundedRectangle(cornerRadius: 14))
-        .onAppear { text = value }
-        .onChange(of: value) { _, new in text = new }
     }
 }

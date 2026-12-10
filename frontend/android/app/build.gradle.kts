@@ -1,3 +1,5 @@
+import java.util.Properties
+
 plugins {
     id("com.android.application")
     id("org.jetbrains.kotlin.plugin.compose")
@@ -13,6 +15,12 @@ android {
         targetSdk = 36
         versionCode = 1
         versionName = "1.0"
+        // Sent as X-App-Key so the server lets the app through; set drinkly.appKey in local.properties (not in git)
+        val localProperties = Properties().apply {
+            rootProject.file("local.properties").takeIf { it.exists() }?.inputStream()?.use { load(it) }
+        }
+        val appKey = localProperties.getProperty("drinkly.appKey", "")
+        buildConfigField("String", "APP_KEY", "\"$appKey\"")
     }
 
     buildTypes {
@@ -29,6 +37,7 @@ android {
 
     buildFeatures {
         compose = true
+        buildConfig = true
     }
 }
 
@@ -43,6 +52,8 @@ dependencies {
 
     implementation("androidx.core:core-ktx:1.18.0")
     implementation("androidx.activity:activity-compose:1.13.0")
+    // Custom Tabs, for signing in with Google, Discord or Facebook in the browser
+    implementation("androidx.browser:browser:1.8.0")
     implementation("androidx.lifecycle:lifecycle-viewmodel-compose:2.10.0")
     implementation("androidx.lifecycle:lifecycle-runtime-compose:2.10.0")
     implementation("androidx.work:work-runtime-ktx:2.12.0")

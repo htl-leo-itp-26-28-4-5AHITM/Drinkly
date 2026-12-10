@@ -1,5 +1,7 @@
 package at.drinkly.app.ui
 
+import android.content.ActivityNotFoundException
+import android.net.Uri
 import androidx.activity.compose.rememberLauncherForActivityResult
 import androidx.activity.result.contract.ActivityResultContracts
 import androidx.compose.animation.AnimatedVisibility
@@ -29,6 +31,8 @@ import androidx.compose.foundation.selection.selectableGroup
 import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.material.icons.Icons
 import androidx.compose.material.icons.rounded.BarChart
+import androidx.compose.material.icons.rounded.CheckCircle
+import androidx.compose.material.icons.rounded.Error
 import androidx.compose.material.icons.rounded.NotificationsActive
 import androidx.compose.material.icons.rounded.Person
 import androidx.compose.material.icons.rounded.WaterDrop
@@ -50,7 +54,9 @@ import androidx.compose.ui.draw.clip
 import androidx.compose.ui.draw.shadow
 import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.graphics.vector.ImageVector
+import androidx.compose.ui.hapticfeedback.HapticFeedbackType
 import androidx.compose.ui.platform.LocalContext
+import androidx.compose.ui.platform.LocalHapticFeedback
 import androidx.compose.ui.semantics.LiveRegionMode
 import androidx.compose.ui.semantics.Role
 import androidx.compose.ui.semantics.liveRegion
@@ -63,8 +69,13 @@ import androidx.lifecycle.compose.LifecycleEventEffect
 import androidx.lifecycle.compose.collectAsStateWithLifecycle
 import at.drinkly.app.bottle.BluetoothBottle
 import at.drinkly.app.bottle.BottleLink
+import androidx.browser.customtabs.CustomTabsIntent
+import at.drinkly.app.data.SignInMethod
 import at.drinkly.app.data.liters
 import at.drinkly.app.ui.screens.ActivityScreen
+import at.drinkly.app.ui.screens.AuthScreen
+import at.drinkly.app.ui.screens.BottleSetupScreen
+import at.drinkly.app.ui.screens.NameOnboardingScreen
 import at.drinkly.app.ui.screens.ProfileScreen
 import at.drinkly.app.ui.screens.RemindersScreen
 import at.drinkly.app.ui.screens.TodayScreen
@@ -106,6 +117,13 @@ fun DrinklyApp(vm: DrinklyViewModel) {
             vm.toggleBottle()
         }
     }
+    // Searching for bottles in Profile needs the permission too
+    val onBottleDiscovery = { on: Boolean ->
+        if (on && vm.canRingBottle && !BluetoothBottle.hasPermission(context)) {
+            bluetoothPermission.launch(BluetoothBottle.permissions)
+        }
+        vm.setBottleDiscovery(on)
+    }
 
     // Every time the app comes to the foreground, Today plays its count-up once (not on tab switches)
     var introPending by remember { mutableStateOf(true) }
@@ -126,16 +144,137 @@ fun DrinklyApp(vm: DrinklyViewModel) {
         }
     }
 
+    val account by vm.account.collectAsStateWithLifecycle()
+    val bottleSetupPending by vm.bottleSetupPending.collectAsStateWithLifecycle()
+    val stage = when {
+        account == null -> Stage.SIGNED_OUT
+        account?.name == null -> Stage.NAMING
+        bottleSetupPending -> Stage.BOTTLE
+        else -> Stage.READY
+    }
+    // The next person to sign in starts on Today
+    LaunchedEffect(stage) { if (stage == Stage.SIGNED_OUT) tab = Tab.TODAY }
+    val openSso = { provider: SignInMethod ->
+        try {
+            CustomTabsIntent.Builder().setShowTitle(true).build().launchUrl(context, Uri.parse(vm.ssoStartUrl(provider)))
+        } catch (_: ActivityNotFoundException) {
+            vm.showBanner(false, "There's no browser to sign in with.")
+        }
+    }
+    val banner by vm.banner.collectAsStateWithLifecycle()
+    val haptics = LocalHapticFeedback.current
+    LaunchedEffect(banner?.id) {
+        banner?.let { haptics.performHapticFeedback(if (it.success) HapticFeedbackType.Confirm else HapticFeedbackType.Reject) }
+    }
+
     Box(Modifier.fillMaxSize().background(DrinklyColors.Sky)) {
+        Crossfade(targetState = stage, label = "stage") { current ->
+            when (current) {
+                Stage.SIGNED_OUT -> {
+                    val ssoBusy by vm.ssoBusy.collectAsStateWithLifecycle()
+                    AuthScreen(
+                        backendUrl = dashboard.settings.backendUrl,
+                        ssoBusy = ssoBusy,
+                        onRegister = vm::register,
+                        onLogin = vm::login,
+                        onGuest = vm::continueAsGuest,
+                        onFailure = vm::showFailure,
+                        onSso = openSso,
+                        onBackendUrl = { url -> vm.updateSettings { it.copy(backendUrl = url) } },
+                    )
+                }
+                Stage.NAMING -> {
+                    val suggestedName by vm.suggestedName.collectAsStateWithLifecycle()
+                    NameOnboardingScreen(suggestedName, onSave = vm::setName)
+                }
+                Stage.BOTTLE -> BottleSetupScreen(
+                    dashboard.bottle,
+                    onConnect = vm::chooseBottle,
+                    onDiscovering = onBottleDiscovery,
+                    onDone = vm::finishBottleSetup,
+                )
+                Stage.READY -> MainTabs(
+                    vm, dashboard, tab, onTab = { tab = it }, toggleBottle = toggleBottle, onBottleDiscovery = onBottleDiscovery,
+                    introPending = introPending, onIntroPlayed = { introPending = false },
+                    added = added, addedVisible = addedVisible, onUndo = { addedVisible = false },
+                )
+            }
+        }
+        SnackbarHost(
+            snackbar,
+            Modifier.align(Alignment.BottomCenter).navigationBarsPadding().padding(bottom = if (stage == Stage.READY) 92.dp else 24.dp),
+        ) { data -> Toast(data.visuals.message) }
+        // Keeps the last banner while it slides out
+        var shownBanner by remember { mutableStateOf<Banner?>(null) }
+        LaunchedEffect(banner) { banner?.let { shownBanner = it } }
+        AnimatedVisibility(
+            banner != null,
+            Modifier.align(Alignment.TopCenter).statusBarsPadding().padding(horizontal = 20.dp, vertical = 8.dp),
+            enter = slideInVertically { -it * 2 } + fadeIn(),
+            exit = slideOutVertically { -it * 2 } + fadeOut(),
+        ) {
+            (banner ?: shownBanner)?.let { BannerPill(it, onClick = vm::dismissBanner) }
+        }
+    }
+}
+
+private enum class Stage { SIGNED_OUT, NAMING, BOTTLE, READY }
+
+/** The success or failure message at the top; tap to close it early. */
+@Composable
+private fun BannerPill(banner: Banner, onClick: () -> Unit) {
+    val shape = RoundedCornerShape(22.dp)
+    Row(
+        Modifier
+            .shadow(12.dp, shape, ambientColor = DrinklyColors.Shadow, spotColor = DrinklyColors.Shadow.copy(alpha = 0.25f))
+            .clip(shape)
+            .background(DrinklyColors.Card)
+            .clickable(onClickLabel = "Close the message", onClick = onClick)
+            .semantics { liveRegion = if (banner.success) LiveRegionMode.Polite else LiveRegionMode.Assertive }
+            .padding(horizontal = 16.dp, vertical = 12.dp),
+        verticalAlignment = Alignment.CenterVertically,
+    ) {
+        Icon(
+            if (banner.success) Icons.Rounded.CheckCircle else Icons.Rounded.Error,
+            contentDescription = null,
+            tint = if (banner.success) DrinklyColors.Green else DrinklyColors.Red,
+            modifier = Modifier.size(22.dp),
+        )
+        Spacer(Modifier.width(10.dp))
+        Text(banner.message, fontSize = 15.sp, fontWeight = FontWeight.SemiBold, color = DrinklyColors.Ink)
+    }
+}
+
+@Composable
+private fun MainTabs(
+    vm: DrinklyViewModel,
+    dashboard: Dashboard,
+    tab: Tab,
+    onTab: (Tab) -> Unit,
+    toggleBottle: () -> Unit,
+    onBottleDiscovery: (Boolean) -> Unit,
+    introPending: Boolean,
+    onIntroPlayed: () -> Unit,
+    added: AddedDrink?,
+    addedVisible: Boolean,
+    onUndo: () -> Unit,
+) {
+    // Today's bottle pill opens Profile scrolled to the bottle
+    var showBottle by remember { mutableStateOf(false) }
+    Box(Modifier.fillMaxSize()) {
         Crossfade(targetState = tab, label = "tab") { current ->
             when (current) {
                 Tab.TODAY -> TodayScreen(
                     dashboard,
                     onAdd = vm::addDrink,
                     onRefresh = vm::refresh,
-                    onBottle = toggleBottle,
+                    onPullRefresh = vm::pullToRefresh,
+                    onBottle = {
+                        showBottle = true
+                        onTab(Tab.PROFILE)
+                    },
                     playIntro = introPending,
-                    onIntroPlayed = { introPending = false },
+                    onIntroPlayed = onIntroPlayed,
                 )
                 Tab.ACTIVITY -> ActivityScreen(dashboard, onDelete = vm::deleteDrink)
                 Tab.REMINDERS -> RemindersScreen(dashboard, onUpdate = vm::updateSettings, onTest = vm::sendTestReminder)
@@ -143,15 +282,20 @@ fun DrinklyApp(vm: DrinklyViewModel) {
                     dashboard,
                     onUpdate = vm::updateSettings,
                     onToggleBottle = toggleBottle,
+                    onChooseBottle = vm::chooseBottle,
+                    onBottleDiscovery = onBottleDiscovery,
+                    onRenameBottle = vm::renameBottle,
                     onSimulateSip = if (vm.canSimulateSips) vm::simulateSip else null,
                     onRingBottle = if (vm.canRingBottle) vm::ringBottle else null,
+                    onSaveProfile = vm::updateProfile,
+                    onChangePassword = vm::changePassword,
+                    onDeleteAccount = vm::deleteAccount,
+                    onLogout = vm::logout,
+                    showBottle = showBottle,
+                    onBottleShown = { showBottle = false },
                 )
             }
         }
-        SnackbarHost(
-            snackbar,
-            Modifier.align(Alignment.BottomCenter).navigationBarsPadding().padding(bottom = 92.dp),
-        ) { data -> Toast(data.visuals.message) }
         AnimatedVisibility(
             addedVisible,
             Modifier.align(Alignment.TopCenter).statusBarsPadding().padding(top = 8.dp),
@@ -160,13 +304,13 @@ fun DrinklyApp(vm: DrinklyViewModel) {
         ) {
             added?.let { drink ->
                 AddedNotice(drink, onUndo = {
-                    addedVisible = false
+                    onUndo()
                     vm.undoDrink(drink.entry)
                 })
             }
         }
         BottomBar(
-            tab, onSelect = { tab = it },
+            tab, onSelect = onTab,
             modifier = Modifier
                 .align(Alignment.BottomCenter)
                 .navigationBarsPadding()
@@ -251,14 +395,11 @@ private fun BottomBar(selected: Tab, onSelect: (Tab) -> Unit, modifier: Modifier
                     .clip(RoundedCornerShape(26.dp))
                     .background(if (isSelected) DrinklyColors.Sky else Color.Transparent)
                     .selectable(isSelected, interactionSource = source, indication = ripple(), role = Role.Tab, onClick = { onSelect(tab) })
-                    .padding(vertical = 8.dp),
+                    .padding(vertical = 13.dp),
                 horizontalAlignment = Alignment.CenterHorizontally,
             ) {
-                Icon(tab.icon, contentDescription = null, tint = color, modifier = Modifier.size(24.dp))
-                Text(
-                    tab.label, fontSize = 11.sp, color = color,
-                    fontWeight = if (isSelected) FontWeight.SemiBold else FontWeight.Normal,
-                )
+                // Icons only; TalkBack still reads the name
+                Icon(tab.icon, contentDescription = tab.label, tint = color, modifier = Modifier.size(26.dp))
             }
         }
     }

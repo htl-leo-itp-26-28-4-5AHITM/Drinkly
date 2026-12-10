@@ -17,11 +17,26 @@ enum Theme {
     static let line = Color(light: 0xE2EAF2, dark: 0x253241)
     static let noData = Color(light: 0xC9D2DC, dark: 0x3A4654)
     static let red = Color(light: 0xD64545, dark: 0xF07272)
+    /// Warnings that aren't urgent yet, e.g. a low battery (small text on cards: contrast 4.6:1 and more).
+    static let orange = Color(light: 0xB85C00, dark: 0xF5A04A)
+    /// Only for "it worked" confirmations.
+    static let green = Color(light: 0x2E9D5B, dark: 0x5BC98A)
     /// Cards, sheets and pills on top of the page.
     static let card = Color(light: 0xFFFFFF, dark: 0x18222E)
     static let shadow = Color(light: 0x2B4775, dark: 0x000000)
     /// The streak's flame, the one warm accent.
     static let flame = Color(hex: 0xFF8A3D)
+}
+
+extension BatteryLevel {
+    /// Orange for a low battery, red for an almost empty one; nil while it's fine.
+    var color: Color? {
+        switch self {
+        case .ok: nil
+        case .low: Theme.orange
+        case .almostEmpty: Theme.red
+        }
+    }
 }
 
 extension Color {

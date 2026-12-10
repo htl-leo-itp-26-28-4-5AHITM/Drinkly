@@ -9,6 +9,7 @@ import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.setValue
 import androidx.compose.ui.graphics.Color
+import at.drinkly.app.bottle.BatteryLevel
 import at.drinkly.app.data.HydrationStatus
 
 /**
@@ -36,6 +37,10 @@ object DrinklyColors {
     val Outline get() = pick(0xFFC3D3E2, 0xFF3A4B60)
     val NoData get() = pick(0xFFC9D2DC, 0xFF3A4654)
     val Red get() = pick(0xFFD64545, 0xFFF07272)
+    // Warnings that aren't urgent yet, e.g. a low battery (small text on cards: contrast 4.6:1 and more)
+    val Orange get() = pick(0xFFB85C00, 0xFFF5A04A)
+    // Only for "it worked" confirmations
+    val Green get() = pick(0xFF2E9D5B, 0xFF5BC98A)
     // Cards, sheets and pills on top of the page
     val Card get() = pick(0xFFFFFFFF, 0xFF18222E)
     val Shadow get() = pick(0xFF2B4775, 0xFF000000)
@@ -46,6 +51,14 @@ object DrinklyColors {
     val BlueOnWater = Color(0xFF1F7AC6)
     val RedOnWater = Color(0xFFD64545)
 }
+
+/** Orange for a low battery, red for an almost empty one; null while it's fine. */
+val BatteryLevel.color: Color?
+    get() = when (this) {
+        BatteryLevel.OK -> null
+        BatteryLevel.LOW -> DrinklyColors.Orange
+        BatteryLevel.ALMOST_EMPTY -> DrinklyColors.Red
+    }
 
 /** Everything is blue: the less you drank, the paler it gets. Main color for the big number and the status icon. */
 val HydrationStatus.accent: Color

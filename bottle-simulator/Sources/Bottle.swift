@@ -45,6 +45,14 @@ final class Bottle: NSObject, ObservableObject {
 
     static let drainSeconds = 30
 
+    /// "Drinkly Bottle" plus a short id that stays the same on this Mac, so the app can tell bottles apart.
+    static let name: String = {
+        let key = "bottleId"
+        let id = UserDefaults.standard.string(forKey: key) ?? String(format: "%04X", Int.random(in: 0...0xFFFF))
+        UserDefaults.standard.set(id, forKey: key)
+        return "\(BottleProtocol.localName) \(id)"
+    }()
+
     private var manager: CBPeripheralManager!
     private var service: CBMutableService?
     private var sipCharacteristic: CBMutableCharacteristic?
@@ -235,7 +243,7 @@ extension Bottle: CBPeripheralManagerDelegate {
                 return
             }
             peripheral.startAdvertising([
-                CBAdvertisementDataLocalNameKey: BottleProtocol.localName,
+                CBAdvertisementDataLocalNameKey: Self.name,
                 CBAdvertisementDataServiceUUIDsKey: [BottleProtocol.service],
             ])
         }
@@ -243,7 +251,7 @@ extension Bottle: CBPeripheralManagerDelegate {
 
     nonisolated func peripheralManagerDidStartAdvertising(_ peripheral: CBPeripheralManager, error: Error?) {
         MainActor.assumeIsolated {
-            note(error.map { "Couldn't advertise: \($0.localizedDescription)" } ?? "Advertising as \"\(BottleProtocol.localName)\"")
+            note(error.map { "Couldn't advertise: \($0.localizedDescription)" } ?? "Advertising as \"\(Self.name)\"")
         }
     }
 

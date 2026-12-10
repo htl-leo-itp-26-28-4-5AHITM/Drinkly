@@ -1,12 +1,49 @@
 import Foundation
 
-/// One drink as stored by the backend (`DrinkingRecord`). The backend stores litres.
+/// One drink as stored by the backend.
 struct DrinkEntry: Identifiable, Hashable {
     let id: Int
     let timestamp: Date
-    let liters: Double
+    let milliliters: Int
+}
 
-    var milliliters: Int { Int((liters * 1000).rounded()) }
+/// How the current session signed in. The email can only be changed after signing in with email.
+enum SignInMethod: String, Codable, CaseIterable {
+    case email = "EMAIL", google = "GOOGLE", discord = "DISCORD", facebook = "FACEBOOK", guest = "GUEST"
+
+    var title: String {
+        switch self {
+        case .email: "Email"
+        case .google: "Google"
+        case .discord: "Discord"
+        case .facebook: "Facebook"
+        case .guest: "Guest"
+        }
+    }
+}
+
+/// The signed-in user. `name` is nil until onboarding asked for it.
+struct Account: Codable, Equatable {
+    let id: Int
+    var email: String?
+    var name: String?
+    var signInMethod: SignInMethod
+    var hasPassword: Bool
+
+    /// After Google, Discord or Facebook, the email is the one the provider confirmed.
+    var canChangeEmail: Bool { signInMethod == .email }
+
+    /// Uses the app without an account: no email or password, and no way to sign in again.
+    var isGuest: Bool { signInMethod == .guest }
+
+    /// Up to two letters for the avatar.
+    var initials: String {
+        let words = (name ?? "").split(separator: " ")
+        if words.count > 1 {
+            return (words[0].prefix(1) + words[1].prefix(1)).uppercased()
+        }
+        return (name ?? email ?? "").prefix(2).uppercased()
+    }
 }
 
 enum ReminderPlan: String, CaseIterable, Identifiable, Codable {
@@ -58,7 +95,6 @@ enum Appearance: String, CaseIterable, Identifiable, Codable {
 }
 
 struct AppSettings: Codable, Equatable {
-    var username = "alice"
     var goalMl = 2000
     var weightKg = 70
     // The simulator shares the Mac's network, so localhost reaches the backend there
@@ -77,7 +113,6 @@ struct AppSettings: Codable, Equatable {
     init(from decoder: Decoder) throws {
         let c = try decoder.container(keyedBy: CodingKeys.self)
         let d = AppSettings()
-        username = try c.decodeIfPresent(String.self, forKey: .username) ?? d.username
         goalMl = try c.decodeIfPresent(Int.self, forKey: .goalMl) ?? d.goalMl
         weightKg = try c.decodeIfPresent(Int.self, forKey: .weightKg) ?? d.weightKg
         backendUrl = try c.decodeIfPresent(String.self, forKey: .backendUrl) ?? d.backendUrl
@@ -88,6 +123,15 @@ struct AppSettings: Codable, Equatable {
         startOnWakeUp = try c.decodeIfPresent(Bool.self, forKey: .startOnWakeUp) ?? d.startOnWakeUp
         appearance = try c.decodeIfPresent(Appearance.self, forKey: .appearance) ?? d.appearance
     }
+}
+
+/// A short message at the top that confirms something worked or says what went wrong, e.g. after logging in.
+struct Banner: Equatable, Identifiable {
+    enum Kind { case success, failure }
+
+    let id = UUID()
+    let kind: Kind
+    let message: String
 }
 
 /// A drink that was just saved, by hand or measured by the bottle.

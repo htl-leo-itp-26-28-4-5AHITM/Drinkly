@@ -22,6 +22,7 @@ import androidx.compose.foundation.border
 import androidx.compose.foundation.interaction.MutableInteractionSource
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Box
+import androidx.compose.foundation.layout.BoxWithConstraints
 import androidx.compose.foundation.layout.Column
 import androidx.compose.foundation.layout.PaddingValues
 import androidx.compose.foundation.layout.Row
@@ -34,7 +35,9 @@ import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.size
 import androidx.compose.foundation.layout.statusBarsPadding
 import androidx.compose.foundation.layout.width
+import androidx.compose.foundation.rememberScrollState
 import androidx.compose.foundation.shape.CircleShape
+import androidx.compose.foundation.verticalScroll
 import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.material.icons.Icons
 import androidx.compose.material.icons.outlined.Info
@@ -42,7 +45,6 @@ import androidx.compose.material.icons.outlined.WaterDrop
 import androidx.compose.material.icons.rounded.Add
 import androidx.compose.material.icons.rounded.CloudDone
 import androidx.compose.material.icons.rounded.CloudOff
-import androidx.compose.material.icons.rounded.CloudSync
 import androidx.compose.material.icons.rounded.LocalFireDepartment
 import androidx.compose.material.icons.rounded.PanTool
 import androidx.compose.material.icons.rounded.Verified
@@ -54,6 +56,9 @@ import androidx.compose.material3.Icon
 import androidx.compose.material3.IconButton
 import androidx.compose.material3.ModalBottomSheet
 import androidx.compose.material3.Slider
+import androidx.compose.material3.pulltorefresh.PullToRefreshBox
+import androidx.compose.material3.pulltorefresh.PullToRefreshDefaults
+import androidx.compose.material3.pulltorefresh.rememberPullToRefreshState
 import androidx.compose.material3.Text
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.getValue
@@ -74,6 +79,8 @@ import androidx.compose.ui.semantics.clearAndSetSemantics
 import androidx.compose.ui.semantics.contentDescription
 import androidx.compose.ui.semantics.heading
 import androidx.compose.ui.semantics.semantics
+import androidx.compose.ui.text.SpanStyle
+import androidx.compose.ui.text.buildAnnotatedString
 import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.text.style.TextAlign
 import androidx.compose.ui.unit.IntOffset
@@ -83,6 +90,7 @@ import androidx.compose.ui.window.Popup
 import androidx.compose.ui.window.PopupProperties
 import at.drinkly.app.data.liters
 import at.drinkly.app.data.litersValue
+import at.drinkly.app.bottle.BatteryLevel
 import at.drinkly.app.bottle.BottleLink
 import at.drinkly.app.bottle.BottleState
 import at.drinkly.app.data.Hydration
@@ -99,7 +107,9 @@ import at.drinkly.app.ui.components.pressable
 import at.drinkly.app.ui.theme.DrinklyColors
 import at.drinkly.app.ui.theme.accent
 import at.drinkly.app.ui.theme.accentOnWater
+import at.drinkly.app.ui.theme.color
 import at.drinkly.app.ui.theme.water
+import kotlinx.coroutines.delay
 import kotlinx.coroutines.flow.first
 import kotlinx.coroutines.withTimeoutOrNull
 import kotlin.math.roundToInt
@@ -110,6 +120,8 @@ fun TodayScreen(
     d: Dashboard,
     onAdd: (Int) -> Unit,
     onRefresh: () -> Unit,
+    /** Pulled down from the top: reloads the drinks and the bottle's connection and fill level. */
+    onPullRefresh: () -> Unit,
     onBottle: () -> Unit,
     playIntro: Boolean = false,
     onIntroPlayed: () -> Unit = {},
@@ -145,81 +157,112 @@ fun TodayScreen(
     val shownMl = (animatedMl * introFactor).roundToInt()
     val surface = rememberWaterSurface { fill.value * introFactor }
 
-    Box(Modifier.fillMaxSize()) {
-        HydrationScene(
-            surface = surface,
-            water = water,
-            modifier = Modifier.fillMaxSize(),
-        )
-
-        Column(
-            Modifier
-                .align(Alignment.TopCenter)
-                .fillMaxWidth()
-                .statusBarsPadding()
-                .padding(horizontal = 24.dp)
-                .padding(top = 12.dp),
-        ) {
-            Row(verticalAlignment = Alignment.CenterVertically) {
-                BottlePill(d.bottle, onBottle)
-                Spacer(Modifier.weight(1f))
-                SyncButton(d, surface, onRefresh)
-            }
-            Spacer(Modifier.height(24.dp))
-            Text(
-                "${greeting(d.now.hour)}, ${d.settings.username}",
-                fontSize = 24.sp,
-                fontWeight = FontWeight.SemiBold,
-                color = DrinklyColors.Navy,
-                modifier = Modifier.underwater(surface, DrinklyColors.NavyOnWater).semantics { heading() },
+    // Pulling down from the top refreshes the drinks and the bottle
+    var refreshing by remember { mutableStateOf(false) }
+    val loading by rememberUpdatedState(d.sync.loading)
+    LaunchedEffect(refreshing) {
+        if (!refreshing) return@LaunchedEffect
+        // Long enough to be seen, and until the drinks are loaded
+        delay(800)
+        withTimeoutOrNull(10_000) { snapshotFlow { loading }.first { !it } }
+        refreshing = false
+    }
+    val pullState = rememberPullToRefreshState()
+    PullToRefreshBox(
+        isRefreshing = refreshing,
+        onRefresh = {
+            refreshing = true
+            onPullRefresh()
+        },
+        modifier = Modifier.fillMaxSize(),
+        state = pullState,
+        indicator = {
+            PullToRefreshDefaults.Indicator(
+                state = pullState,
+                isRefreshing = refreshing,
+                modifier = Modifier.align(Alignment.TopCenter).statusBarsPadding(),
             )
-        }
-
-        // Hero: today's amount with the streak under it, together in the vertical middle of the screen
-        Column(
-            Modifier.align(Alignment.Center),
-            horizontalAlignment = Alignment.CenterHorizontally,
-        ) {
-            Row(
-                Modifier.semantics(mergeDescendants = true) {},
-                verticalAlignment = Alignment.Bottom,
-            ) {
-                // Invisible twin of the unit on the left, so the digits themselves are centred
-                Text("L", Modifier.alignByBaseline().alpha(0f).clearAndSetSemantics {}, fontSize = 40.sp, fontWeight = FontWeight.SemiBold)
-                Spacer(Modifier.width(6.dp))
-                Text(
-                    litersValue(shownMl),
-                    Modifier.alignByBaseline().underwater(surface, accentOnWater),
-                    fontSize = 136.sp,
-                    lineHeight = 136.sp,
-                    fontWeight = FontWeight.SemiBold,
-                    letterSpacing = (-6).sp,
-                    color = accent,
+        },
+    ) {
+        BoxWithConstraints(Modifier.fillMaxSize()) {
+            // The screen itself doesn't scroll; this only gives the pull something to drag
+            Box(Modifier.verticalScroll(rememberScrollState()).fillMaxWidth().height(maxHeight)) {
+                HydrationScene(
+                    surface = surface,
+                    water = water,
+                    modifier = Modifier.fillMaxSize(),
                 )
-                Spacer(Modifier.width(6.dp))
-                Text("L", Modifier.alignByBaseline().underwater(surface, accentOnWater), fontSize = 40.sp, fontWeight = FontWeight.SemiBold, color = accent)
-            }
-            StreakLine(d.streak, surface)
-            // The status card is hidden for now; bring it back with StatusCard(d.message, d.streak)
-        }
 
-        // The main action, within thumb reach on the water above the bottom bar
-        val source = remember { MutableInteractionSource() }
-        Button(
-            onClick = { showAddSheet = true },
-            interactionSource = source,
-            modifier = Modifier
-                .align(Alignment.BottomCenter)
-                .navigationBarsPadding()
-                .padding(bottom = 92.dp + 32.dp)
-                .pressScale(source)
-                .size(72.dp)
-                .shadow(16.dp, CircleShape, ambientColor = DrinklyColors.Shadow, spotColor = DrinklyColors.Shadow.copy(alpha = 0.35f)),
-            shape = CircleShape,
-            colors = ButtonDefaults.buttonColors(containerColor = DrinklyColors.Card, contentColor = DrinklyColors.Blue),
-            contentPadding = PaddingValues(0.dp),
-        ) {
-            Icon(Icons.Rounded.Add, contentDescription = "Add a drink", modifier = Modifier.size(36.dp))
+                Column(
+                    Modifier
+                        .align(Alignment.TopCenter)
+                        .fillMaxWidth()
+                        .statusBarsPadding()
+                        .padding(horizontal = 24.dp)
+                        .padding(top = 12.dp),
+                ) {
+                    Row(verticalAlignment = Alignment.CenterVertically) {
+                        BottlePill(d.bottle, onBottle)
+                        Spacer(Modifier.weight(1f))
+                        SyncButton(d, surface, onRefresh)
+                    }
+                    Spacer(Modifier.height(24.dp))
+                    Text(
+                        "${greeting(d.now.hour)}, ${d.account?.name.orEmpty()}",
+                        fontSize = 24.sp,
+                        fontWeight = FontWeight.SemiBold,
+                        color = DrinklyColors.Navy,
+                        modifier = Modifier.underwater(surface, DrinklyColors.NavyOnWater).semantics { heading() },
+                    )
+                }
+
+                // Hero: today's amount with the streak under it, together in the vertical middle of the screen
+                Column(
+                    Modifier.align(Alignment.Center),
+                    horizontalAlignment = Alignment.CenterHorizontally,
+                ) {
+                    Row(
+                        Modifier.semantics(mergeDescendants = true) {},
+                        verticalAlignment = Alignment.Bottom,
+                    ) {
+                        // Invisible twin of the unit on the left, so the digits themselves are centred
+                        Text("L", Modifier.alignByBaseline().alpha(0f).clearAndSetSemantics {}, fontSize = 40.sp, fontWeight = FontWeight.SemiBold)
+                        Spacer(Modifier.width(6.dp))
+                        Text(
+                            litersValue(shownMl),
+                            Modifier.alignByBaseline().underwater(surface, accentOnWater),
+                            fontSize = 136.sp,
+                            lineHeight = 136.sp,
+                            fontWeight = FontWeight.SemiBold,
+                            letterSpacing = (-6).sp,
+                            color = accent,
+                        )
+                        Spacer(Modifier.width(6.dp))
+                        Text("L", Modifier.alignByBaseline().underwater(surface, accentOnWater), fontSize = 40.sp, fontWeight = FontWeight.SemiBold, color = accent)
+                    }
+                    StreakLine(d.streak, surface)
+                    // The status card is hidden for now; bring it back with StatusCard(d.message, d.streak)
+                }
+
+                // The main action, within thumb reach on the water above the bottom bar
+                val source = remember { MutableInteractionSource() }
+                Button(
+                    onClick = { showAddSheet = true },
+                    interactionSource = source,
+                    modifier = Modifier
+                        .align(Alignment.BottomCenter)
+                        .navigationBarsPadding()
+                        .padding(bottom = 92.dp + 32.dp)
+                        .pressScale(source)
+                        .size(72.dp)
+                        .shadow(16.dp, CircleShape, ambientColor = DrinklyColors.Shadow, spotColor = DrinklyColors.Shadow.copy(alpha = 0.35f)),
+                    shape = CircleShape,
+                    colors = ButtonDefaults.buttonColors(containerColor = DrinklyColors.Card, contentColor = DrinklyColors.Blue),
+                    contentPadding = PaddingValues(0.dp),
+                ) {
+                    Icon(Icons.Rounded.Add, contentDescription = "Add a drink", modifier = Modifier.size(36.dp))
+                }
+            }
         }
     }
 
@@ -320,14 +363,23 @@ private fun StreakChip(streak: Int) {
     }
 }
 
-/** The bottle's connection and battery in one pill; tap to connect or disconnect. */
+/** The bottle's connection and battery in one pill; tap to open the bottle in Profile. */
 @Composable
 private fun BottlePill(bottle: BottleState, onClick: () -> Unit) {
     val connected = bottle.link == BottleLink.CONNECTED
+    val battery = bottle.batteryPercent?.let { "$it %" }
+    // Below 20 % the battery turns orange, below 10 % red
+    val batteryColor = bottle.batteryLevel.color.takeIf { connected }
     val text = when (bottle.link) {
-        BottleLink.CONNECTED -> listOfNotNull("Paired", bottle.batteryPercent?.let { "$it %" }).joinToString(" · ")
-        BottleLink.CONNECTING -> "Pairing…"
+        BottleLink.CONNECTED -> listOfNotNull("Paired", battery).joinToString(" · ")
+        BottleLink.CONNECTING -> if (bottle.needsChoice) "Choose bottle" else "Pairing…"
+        BottleLink.LOST -> if (bottle.bluetoothOff) "Bluetooth off" else "Out of range"
         BottleLink.DISCONNECTED -> "Bottle off"
+    }
+    val dot = when (bottle.link) {
+        BottleLink.CONNECTED -> batteryColor ?: DrinklyColors.Blue
+        BottleLink.LOST -> DrinklyColors.Red
+        else -> DrinklyColors.NoData
     }
     val shape = RoundedCornerShape(50)
     Row(
@@ -337,31 +389,43 @@ private fun BottlePill(bottle: BottleState, onClick: () -> Unit) {
             .background(DrinklyColors.Card)
             .padding(horizontal = 12.dp, vertical = 9.dp)
             .clearAndSetSemantics {
-                contentDescription = "${bottle.name}: $text, tap to " + if (bottle.link == BottleLink.DISCONNECTED) "connect" else "disconnect"
+                val warning = when (bottle.batteryLevel) {
+                    BatteryLevel.OK -> ""
+                    BatteryLevel.LOW -> ", battery low"
+                    BatteryLevel.ALMOST_EMPTY -> ", battery almost empty"
+                }
+                contentDescription = "${bottle.displayName}: $text${if (connected) warning else ""}, tap to open the bottle in Profile"
             },
         verticalAlignment = Alignment.CenterVertically,
         horizontalArrangement = Arrangement.spacedBy(6.dp),
     ) {
         BottleIllustration(Modifier.size(width = 9.dp, height = 20.dp), dimmed = !connected)
-        Text(text, fontSize = 13.sp, fontWeight = FontWeight.SemiBold, color = DrinklyColors.Ink)
-        Box(Modifier.size(8.dp).clip(CircleShape).background(if (connected) DrinklyColors.Blue else DrinklyColors.NoData))
+        Text(
+            buildAnnotatedString {
+                append(text)
+                // The percentage ends the text
+                if (batteryColor != null && battery != null) addStyle(SpanStyle(color = batteryColor), text.length - battery.length, text.length)
+            },
+            fontSize = 13.sp, fontWeight = FontWeight.SemiBold, color = DrinklyColors.Ink,
+        )
+        Box(Modifier.size(8.dp).clip(CircleShape).background(dot))
     }
 }
 
-/** Backend status as a cloud; tap to reload. */
+/** Backend status as a cloud, checked while live and crossed out otherwise; tap to reload. */
 @Composable
 private fun SyncButton(d: Dashboard, surface: WaterSurface, onRefresh: () -> Unit) {
+    val live = d.sync.live && d.sync.error == null
     val (icon, description) = when {
-        d.sync.error != null -> Icons.Rounded.CloudOff to "Backend offline, tap to retry"
-        d.sync.live -> Icons.Rounded.CloudDone to "Live connection to the backend"
-        else -> Icons.Rounded.CloudSync to "Connecting to the backend"
+        live -> Icons.Rounded.CloudDone to "Synced"
+        d.sync.error != null -> Icons.Rounded.CloudOff to "Offline, tap to retry"
+        else -> Icons.Rounded.CloudOff to "Not synced, tap to retry"
     }
     IconButton(onClick = onRefresh) {
-        val error = d.sync.error != null
         Icon(
             icon, contentDescription = description,
-            modifier = Modifier.underwater(surface, if (error) DrinklyColors.RedOnWater else DrinklyColors.BlueOnWater),
-            tint = if (error) DrinklyColors.Red else DrinklyColors.Blue,
+            modifier = Modifier.underwater(surface, if (live) DrinklyColors.BlueOnWater else DrinklyColors.RedOnWater),
+            tint = if (live) DrinklyColors.Blue else DrinklyColors.Red,
         )
     }
 }

@@ -47,10 +47,13 @@ little endian.
 
 | Characteristic | UUID | Access | Value |
 | --- | --- | --- | --- |
-| Service | `6E1D0000-B5A3-4F39-9C1E-D2A1F0E7C8B4` | | advertised with the name "Drinkly Bottle" |
+| Service | `6E1D0000-B5A3-4F39-9C1E-D2A1F0E7C8B4` | | advertised with the name "Drinkly Bottle" and a short id of the bottle, e.g. "Drinkly Bottle 4F2A" |
 | Sip | `6E1D0001-…` | notify | uint16 ml, uint32 seconds since the sip |
 | Battery | `6E1D0002-…` | read, notify | uint8 percent, uint8 flags (bit 0 = charging) |
 | Fill level | `6E1D0003-…` | read, notify | uint16 ml in the bottle, uint16 capacity in ml |
 | Command | `6E1D0004-…` | write | `0x01` = ring (find my bottle) |
 
 The real bottle's firmware only needs to provide the same service for the app to work with it.
+The id in the name tells bottles apart when several are in range: the app lists them and remembers
+the one the user chose. Each simulator picks a random id once and keeps it (on the Mac in its
+settings, on Windows and Linux in `~/.drinkly-bottle-id`), so two simulators show up as two bottles.
