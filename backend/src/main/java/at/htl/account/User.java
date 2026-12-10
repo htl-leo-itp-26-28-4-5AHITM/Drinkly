@@ -23,7 +23,7 @@ public class User extends PanacheEntityBase {
     @Column(unique = true, length = 254)
     public String email;
 
-    /** Null for accounts that only sign in with Google, Apple or Facebook. */
+    /** Null for accounts that only sign in with Google, Discord or Facebook. */
     @Column(name = "password_hash")
     public String passwordHash;
 

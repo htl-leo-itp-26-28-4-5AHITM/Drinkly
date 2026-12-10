@@ -18,7 +18,7 @@ struct DrinklyAPI {
     struct AuthResponse: Decodable {
         let token: String
         let user: Account
-        /// From Google, Apple or Facebook, to prefill onboarding.
+        /// From Google, Discord or Facebook, to prefill onboarding.
         let suggestedName: String?
     }
 

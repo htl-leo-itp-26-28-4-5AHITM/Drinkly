@@ -11,7 +11,7 @@ data class DrinkEntry(
 )
 
 /** How the current session signed in. Name and email can only be changed after signing in with email. */
-enum class SignInMethod(val title: String) { EMAIL("Email"), GOOGLE("Google"), APPLE("Apple"), FACEBOOK("Facebook") }
+enum class SignInMethod(val title: String) { EMAIL("Email"), GOOGLE("Google"), DISCORD("Discord"), FACEBOOK("Facebook") }
 
 /** The signed-in user. [name] is null until onboarding asked for it. */
 data class Account(

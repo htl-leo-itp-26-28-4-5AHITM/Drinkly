@@ -299,7 +299,7 @@ final class AppModel: ObservableObject {
         showBanner(.success, welcome)
     }
 
-    /// Where the browser starts a sign-in with Google, Apple or Facebook.
+    /// Where the browser starts a sign-in with Google, Discord or Facebook.
     func ssoStartURL(_ provider: SignInMethod) throws -> URL {
         try api.ssoStartURL(provider)
     }

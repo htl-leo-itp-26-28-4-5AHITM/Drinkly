@@ -71,7 +71,7 @@ public class MeResource {
     public Response changePassword(PasswordChange change) {
         User user = currentUser.load();
         if (user.passwordHash == null) {
-            throw Failure.badRequest("This account signs in with Google, Apple or Facebook and has no password.");
+            throw Failure.badRequest("This account signs in with Google, Discord or Facebook and has no password.");
         }
         if (change == null || change.currentPassword() == null
                 || !Passwords.verify(change.currentPassword(), user.passwordHash)) {

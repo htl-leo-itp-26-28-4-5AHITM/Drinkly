@@ -57,11 +57,6 @@
             <artifactId>quarkus-flyway</artifactId>
         </dependency>
         <dependency>
-            <!-- signs the client secret for Sign in with Apple -->
-            <groupId>io.quarkus</groupId>
-            <artifactId>quarkus-smallrye-jwt-build</artifactId>
-        </dependency>
-        <dependency>
             <groupId>io.quarkus</groupId>
             <artifactId>quarkus-junit</artifactId>
             <scope>test</scope>

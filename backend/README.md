@@ -12,7 +12,7 @@ that the apps show as is.
 | `POST /auth/register` `{email, password}` | New account, answers `{token, user, suggestedName}` |
 | `POST /auth/login` `{email, password}` | Same answer |
 | `POST /auth/logout` | Ends this session |
-| `GET /auth/sso/{google,apple,facebook}/start` | Opened in a browser, see below |
+| `GET /auth/sso/{google,discord,facebook}/start` | Opened in a browser, see below |
 | `POST /auth/sso/exchange` `{code}` | Trades the code from `drinkly://auth?code=...` for `{token, user, suggestedName}` |
 | `GET /me`, `PATCH /me` `{name?, email?}` | The account. Name and email only after signing in with email; a provider account may set its name once |
 | `PUT /me/password` `{currentPassword, newPassword}` | Signs out the other devices |
@@ -26,11 +26,11 @@ that the apps show as is.
 ## Database
 
 Flyway owns the schema (`src/main/resources/db/migration`): `users`, `user_identities` (accounts at
-Google, Apple or Facebook), `sessions` (only a hash of each token is stored), `drinks` and `bottle_names` (names users gave their bottles). Passwords are
+Google, Discord or Facebook), `sessions` (only a hash of each token is stored), `drinks` and `bottle_names` (names users gave their bottles). Passwords are
 stored as PBKDF2-SHA256 hashes. Version 1 replaces the old `DrinkingRecord` table, whose entries had
 no accounts.
 
-## Sign in with Google, Apple or Facebook
+## Sign in with Google, Discord or Facebook
 
 The app opens `/auth/sso/<provider>/start` in a browser. The backend sends the person to the provider,
 takes the answer at `<drinkly.public-url>/auth/sso/<provider>/callback`, finds or creates the user and
@@ -39,8 +39,8 @@ its settings in `application.properties` are filled in, e.g. through environment
 `DRINKLY_SSO_GOOGLE_CLIENT_ID`. Register the callback URL at each provider:
 
 - **Google:** OAuth client of type "Web application". `http://localhost:8080` works for testing.
-- **Apple:** a Services ID with Sign in with Apple and a key (.p8). Apple needs an https address with a
-  real domain, so expose the backend through a tunnel or deploy it.
+- **Discord:** an application at discord.com/developers/applications, with the callback URL added as a
+  redirect under OAuth2. `http://localhost:8080` works for testing.
 - **Facebook:** an app with Facebook Login. Needs https, except for `localhost`.
 
 A provider account signs in to the user it was linked to before. Otherwise a verified email links it to

@@ -1,7 +1,7 @@
 import AuthenticationServices
 import SwiftUI
 
-/// The first screen when signed out: a card to create an account with email or Google, Apple or Facebook,
+/// The first screen when signed out: a card to create an account with email or Google, Discord or Facebook,
 /// which turns into a login form behind "Already have an account?". The server address is under Developer Settings.
 struct AuthView: View {
     private enum Mode { case register, login }
@@ -91,7 +91,7 @@ struct AuthView: View {
             OrDivider()
 
             VStack(spacing: 10) {
-                ForEach([SignInMethod.google, .apple, .facebook], id: \.self) { provider in
+                ForEach([SignInMethod.google, .discord, .facebook], id: \.self) { provider in
                     ProviderButton(provider: provider, busy: busy == provider) { signIn(with: provider) }
                         .disabled(busy != nil)
                 }
@@ -221,7 +221,7 @@ private struct ProviderButton: View {
     }
 }
 
-/// The provider's logo; Apple's comes from SF Symbols, so it follows the text color in dark mode.
+/// The provider's logo.
 private struct ProviderMark: View {
     let provider: SignInMethod
 
@@ -229,10 +229,8 @@ private struct ProviderMark: View {
         switch provider {
         case .google:
             Image("GoogleLogo").resizable().scaledToFit()
-        case .apple:
-            Image(systemName: "apple.logo")
-                .font(.system(size: 20, weight: .medium))
-                .foregroundStyle(Theme.ink)
+        case .discord:
+            Image("DiscordLogo").resizable().scaledToFit()
         case .facebook:
             Image("FacebookLogo").resizable().scaledToFit()
         case .email:

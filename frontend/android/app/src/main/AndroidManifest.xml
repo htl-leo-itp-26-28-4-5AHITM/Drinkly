@@ -39,7 +39,7 @@
                 <action android:name="android.intent.action.MAIN" />
                 <category android:name="android.intent.category.LAUNCHER" />
             </intent-filter>
-            <!-- Sign-in with Google, Apple or Facebook ends in the browser with drinkly://auth?code=... -->
+            <!-- Sign-in with Google, Discord or Facebook ends in the browser with drinkly://auth?code=... -->
             <intent-filter>
                 <action android:name="android.intent.action.VIEW" />
                 <category android:name="android.intent.category.DEFAULT" />

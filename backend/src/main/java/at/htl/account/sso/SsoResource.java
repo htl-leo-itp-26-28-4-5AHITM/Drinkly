@@ -82,14 +82,6 @@ public class SsoResource {
         return complete(name, single(uri.getQueryParameters()));
     }
 
-    /** Apple posts its answer as a form. */
-    @POST
-    @Path("/{provider}/callback")
-    @Consumes(MediaType.APPLICATION_FORM_URLENCODED)
-    public Response formCallback(@PathParam("provider") String name, MultivaluedMap<String, String> form) {
-        return complete(name, single(form));
-    }
-
     @POST
     @Path("/exchange")
     @Consumes(MediaType.APPLICATION_JSON)

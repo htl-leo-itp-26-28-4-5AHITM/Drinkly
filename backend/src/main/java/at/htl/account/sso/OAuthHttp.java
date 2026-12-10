@@ -46,6 +46,17 @@ public class OAuthHttp {
         return send(request);
     }
 
+    /** A GET with an OAuth access token, for providers that describe the person through their API. */
+    public JsonNode getAuthorized(String url, String accessToken) throws IOException, InterruptedException {
+        HttpRequest request = HttpRequest.newBuilder(URI.create(url))
+                .timeout(Duration.ofSeconds(15))
+                .header("Accept", "application/json")
+                .header("Authorization", "Bearer " + accessToken)
+                .GET()
+                .build();
+        return send(request);
+    }
+
     /**
      * The claims of an ID token. The signature isn't checked: the token comes straight from the provider's
      * token endpoint over TLS, which OpenID Connect Core 3.1.3.7 accepts in place of it.

@@ -6,7 +6,7 @@ Native apps for the Drinkly bottle:
 - `ios/`: Swift + SwiftUI (min. iOS 17)
 - `index(2).html`: the web view
 
-Signed out, both apps show a card to sign up with email or continue with Google, Apple or Facebook,
+Signed out, both apps show a card to sign up with email or continue with Google, Discord or Facebook,
 with "Already have an account?" leading to the login form. A new account is then asked
 "How should we call you?". After that, and after every login, "Connect your bottle" shows the first
 bottle found in large with "Connect", "Select another bottle" (all bottles in range) and "Continue

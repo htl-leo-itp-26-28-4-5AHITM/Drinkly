@@ -49,8 +49,8 @@ class SsoTest {
     @Test
     void theSameProviderAccountSignsInToTheSameUser() {
         String subject = subject();
-        long first = accounts.signIn(SignInMethod.APPLE, new ProviderAccount(subject, null, false, null)).user().id();
-        long second = accounts.signIn(SignInMethod.APPLE, new ProviderAccount(subject, null, false, null)).user().id();
+        long first = accounts.signIn(SignInMethod.DISCORD, new ProviderAccount(subject, null, false, null)).user().id();
+        long second = accounts.signIn(SignInMethod.DISCORD, new ProviderAccount(subject, null, false, null)).user().id();
         assertEquals(first, second);
     }
 

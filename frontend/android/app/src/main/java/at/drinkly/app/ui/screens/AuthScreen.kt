@@ -78,7 +78,7 @@ import kotlinx.coroutines.CancellationException
 import kotlinx.coroutines.launch
 
 /**
- * The first screen when signed out: a card to create an account with email or Google, Apple or Facebook,
+ * The first screen when signed out: a card to create an account with email or Google, Discord or Facebook,
  * which turns into a login form behind "Already have an account?". The server address is under Developer Settings.
  */
 @OptIn(ExperimentalMaterial3Api::class)
@@ -176,7 +176,7 @@ fun AuthScreen(
                         OrDivider()
 
                         Column(verticalArrangement = Arrangement.spacedBy(10.dp)) {
-                            listOf(SignInMethod.GOOGLE, SignInMethod.APPLE, SignInMethod.FACEBOOK).forEach { provider ->
+                            listOf(SignInMethod.GOOGLE, SignInMethod.DISCORD, SignInMethod.FACEBOOK).forEach { provider ->
                                 ProviderButton(provider, enabled = !busy && !ssoBusy, onClick = { onSso(provider) })
                             }
                         }
@@ -303,13 +303,13 @@ private fun ProviderButton(provider: SignInMethod, enabled: Boolean, onClick: ()
     }
 }
 
-/** The provider's logo; Apple's is tinted with the text color, so it shows in dark mode. */
+/** The provider's logo. */
 @Composable
 private fun ProviderMark(provider: SignInMethod) {
     val mark = Modifier.size(22.dp)
     when (provider) {
         SignInMethod.GOOGLE -> Image(painterResource(R.drawable.ic_google), contentDescription = null, modifier = mark)
-        SignInMethod.APPLE -> Icon(painterResource(R.drawable.ic_apple), contentDescription = null, tint = DrinklyColors.Ink, modifier = mark)
+        SignInMethod.DISCORD -> Image(painterResource(R.drawable.ic_discord), contentDescription = null, modifier = mark)
         SignInMethod.FACEBOOK -> Image(painterResource(R.drawable.ic_facebook), contentDescription = null, modifier = mark)
         SignInMethod.EMAIL -> Icon(Icons.Rounded.Email, contentDescription = null, tint = DrinklyColors.Blue, modifier = mark)
     }

@@ -16,7 +16,7 @@ import jakarta.persistence.JoinColumn;
 import jakarta.persistence.ManyToOne;
 import jakarta.persistence.Table;
 
-/** An account at Google, Apple or Facebook that signs in to one of our users. */
+/** An account at Google, Discord or Facebook that signs in to one of our users. */
 @Entity
 @Table(name = "user_identities")
 public class UserIdentity extends PanacheEntityBase {

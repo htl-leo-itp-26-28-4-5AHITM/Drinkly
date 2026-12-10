@@ -3,7 +3,6 @@ package at.htl.account.sso;
 import java.util.Optional;
 
 import io.smallrye.config.ConfigMapping;
-import io.smallrye.config.WithName;
 
 /** Settings for single sign-on, see application.properties. A provider without a client id is turned off. */
 @ConfigMapping(prefix = "drinkly")
@@ -20,7 +19,7 @@ public interface SsoConfig {
 
         Client google();
 
-        Apple apple();
+        Client discord();
 
         Client facebook();
     }
@@ -29,18 +28,5 @@ public interface SsoConfig {
         Optional<String> clientId();
 
         Optional<String> clientSecret();
-    }
-
-    interface Apple {
-        /** The Services ID. */
-        Optional<String> clientId();
-
-        Optional<String> teamId();
-
-        Optional<String> keyId();
-
-        /** The .p8 key in PEM form. */
-        @WithName("private-key")
-        Optional<String> privateKey();
     }
 }

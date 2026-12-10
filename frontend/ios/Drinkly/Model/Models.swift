@@ -9,13 +9,13 @@ struct DrinkEntry: Identifiable, Hashable {
 
 /// How the current session signed in. Name and email can only be changed after signing in with email.
 enum SignInMethod: String, Codable, CaseIterable {
-    case email = "EMAIL", google = "GOOGLE", apple = "APPLE", facebook = "FACEBOOK"
+    case email = "EMAIL", google = "GOOGLE", discord = "DISCORD", facebook = "FACEBOOK"
 
     var title: String {
         switch self {
         case .email: "Email"
         case .google: "Google"
-        case .apple: "Apple"
+        case .discord: "Discord"
         case .facebook: "Facebook"
         }
     }

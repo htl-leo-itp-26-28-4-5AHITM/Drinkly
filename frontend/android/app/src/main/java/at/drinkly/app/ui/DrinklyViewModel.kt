@@ -267,7 +267,7 @@ class DrinklyViewModel(app: Application) : AndroidViewModel(app) {
         showBanner(true, welcome(response.account))
     }
 
-    /** Where the browser starts a sign-in with Google, Apple or Facebook. */
+    /** Where the browser starts a sign-in with Google, Discord or Facebook. */
     fun ssoStartUrl(provider: SignInMethod): String = api.ssoStartUrl(provider)
 
     private val _ssoBusy = MutableStateFlow(false)

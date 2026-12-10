@@ -60,7 +60,7 @@ class MainActivity : ComponentActivity() {
         handleSignInCallback(intent)
     }
 
-    /** The browser sign-in with Google, Apple or Facebook comes back as drinkly://auth?code=... */
+    /** The browser sign-in with Google, Discord or Facebook comes back as drinkly://auth?code=... */
     private fun handleSignInCallback(intent: Intent?) {
         val uri = intent?.data ?: return
         if (uri.scheme == "drinkly" && uri.host == "auth") viewModel.finishSso(uri)
