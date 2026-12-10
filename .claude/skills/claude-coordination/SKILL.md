@@ -26,6 +26,10 @@ half-finished changes, or deploys over them. These steps prevent that.
 4. **Announce what you'll do** to the active sessions with `SendMessage`, in one short message: your
    branch, your worktree and the area you'll change (e.g. "Android bottle screen and BluetoothBottle.kt").
    If you're about to work on the same files as someone else, agree first who does what.
+5. **Don't rely on the message arriving.** A session in a different permission mode holds messages until
+   its user approves them, and a session on another computer may not be listed at all. A held message
+   was not read, so don't wait for an answer and don't resend it. Tell your user, and make your work
+   visible anyway: your own branch and worktree, pushed commits, and your note in `claude/notes/`.
 
 ## While you work
 
