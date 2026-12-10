@@ -1,5 +1,10 @@
 import Foundation
 
+/// How full the bottle's battery is: below 20 % it's low (orange), below 10 % almost empty (red).
+enum BatteryLevel {
+    case ok, low, almostEmpty
+}
+
 enum BottleLink {
     case disconnected, connecting, connected
     /// Wanted, but out of reach: out of range, or Bluetooth is off (`BottleState.bluetoothOff`). Reconnects by itself.
@@ -30,6 +35,14 @@ struct BottleState {
     var bluetoothOff = false
 
     var displayName: String { nickname ?? name }
+
+    /// Unknown counts as OK, so nothing warns before the bottle reported its battery.
+    var batteryLevel: BatteryLevel {
+        guard let batteryPercent else { return .ok }
+        if batteryPercent < 10 { return .almostEmpty }
+        if batteryPercent < 20 { return .low }
+        return .ok
+    }
 }
 
 /// A Drinkly bottle seen while scanning. Bottles advertise "Drinkly Bottle" plus a short id of their own.

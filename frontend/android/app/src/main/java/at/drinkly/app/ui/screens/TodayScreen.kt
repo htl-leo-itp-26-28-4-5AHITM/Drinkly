@@ -79,6 +79,8 @@ import androidx.compose.ui.semantics.clearAndSetSemantics
 import androidx.compose.ui.semantics.contentDescription
 import androidx.compose.ui.semantics.heading
 import androidx.compose.ui.semantics.semantics
+import androidx.compose.ui.text.SpanStyle
+import androidx.compose.ui.text.buildAnnotatedString
 import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.text.style.TextAlign
 import androidx.compose.ui.unit.IntOffset
@@ -88,6 +90,7 @@ import androidx.compose.ui.window.Popup
 import androidx.compose.ui.window.PopupProperties
 import at.drinkly.app.data.liters
 import at.drinkly.app.data.litersValue
+import at.drinkly.app.bottle.BatteryLevel
 import at.drinkly.app.bottle.BottleLink
 import at.drinkly.app.bottle.BottleState
 import at.drinkly.app.data.Hydration
@@ -104,6 +107,7 @@ import at.drinkly.app.ui.components.pressable
 import at.drinkly.app.ui.theme.DrinklyColors
 import at.drinkly.app.ui.theme.accent
 import at.drinkly.app.ui.theme.accentOnWater
+import at.drinkly.app.ui.theme.color
 import at.drinkly.app.ui.theme.water
 import kotlinx.coroutines.delay
 import kotlinx.coroutines.flow.first
@@ -363,14 +367,17 @@ private fun StreakChip(streak: Int) {
 @Composable
 private fun BottlePill(bottle: BottleState, onClick: () -> Unit) {
     val connected = bottle.link == BottleLink.CONNECTED
+    val battery = bottle.batteryPercent?.let { "$it %" }
+    // Below 20 % the battery turns orange, below 10 % red
+    val batteryColor = bottle.batteryLevel.color.takeIf { connected }
     val text = when (bottle.link) {
-        BottleLink.CONNECTED -> listOfNotNull("Paired", bottle.batteryPercent?.let { "$it %" }).joinToString(" · ")
+        BottleLink.CONNECTED -> listOfNotNull("Paired", battery).joinToString(" · ")
         BottleLink.CONNECTING -> if (bottle.needsChoice) "Choose bottle" else "Pairing…"
         BottleLink.LOST -> if (bottle.bluetoothOff) "Bluetooth off" else "Out of range"
         BottleLink.DISCONNECTED -> "Bottle off"
     }
     val dot = when (bottle.link) {
-        BottleLink.CONNECTED -> DrinklyColors.Blue
+        BottleLink.CONNECTED -> batteryColor ?: DrinklyColors.Blue
         BottleLink.LOST -> DrinklyColors.Red
         else -> DrinklyColors.NoData
     }
@@ -382,13 +389,25 @@ private fun BottlePill(bottle: BottleState, onClick: () -> Unit) {
             .background(DrinklyColors.Card)
             .padding(horizontal = 12.dp, vertical = 9.dp)
             .clearAndSetSemantics {
-                contentDescription = "${bottle.displayName}: $text, tap to open the bottle in Profile"
+                val warning = when (bottle.batteryLevel) {
+                    BatteryLevel.OK -> ""
+                    BatteryLevel.LOW -> ", battery low"
+                    BatteryLevel.ALMOST_EMPTY -> ", battery almost empty"
+                }
+                contentDescription = "${bottle.displayName}: $text${if (connected) warning else ""}, tap to open the bottle in Profile"
             },
         verticalAlignment = Alignment.CenterVertically,
         horizontalArrangement = Arrangement.spacedBy(6.dp),
     ) {
         BottleIllustration(Modifier.size(width = 9.dp, height = 20.dp), dimmed = !connected)
-        Text(text, fontSize = 13.sp, fontWeight = FontWeight.SemiBold, color = DrinklyColors.Ink)
+        Text(
+            buildAnnotatedString {
+                append(text)
+                // The percentage ends the text
+                if (batteryColor != null && battery != null) addStyle(SpanStyle(color = batteryColor), text.length - battery.length, text.length)
+            },
+            fontSize = 13.sp, fontWeight = FontWeight.SemiBold, color = DrinklyColors.Ink,
+        )
         Box(Modifier.size(8.dp).clip(CircleShape).background(dot))
     }
 }

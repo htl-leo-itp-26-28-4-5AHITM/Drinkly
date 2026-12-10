@@ -149,18 +149,39 @@ private struct StreakLine: View {
 private struct BottlePill: View {
     @EnvironmentObject private var model: AppModel
 
+    private var battery: String? { model.bottle.batteryPercent.map { "\($0) %" } }
+
+    /// Below 20 % the battery turns orange, below 10 % red.
+    private var batteryColor: Color? { model.bottle.link == .connected ? model.bottle.batteryLevel.color : nil }
+
     private var text: String {
         switch model.bottle.link {
-        case .connected: (["Paired"] + [model.bottle.batteryPercent.map { "\($0) %" }].compactMap { $0 }).joined(separator: " · ")
+        case .connected: (["Paired", battery] as [String?]).compactMap { $0 }.joined(separator: " · ")
         case .connecting: model.bottle.needsChoice ? "Choose bottle" : "Pairing…"
         case .lost: model.bottle.bluetoothOff ? "Bluetooth off" : "Out of range"
         case .disconnected: "Bottle off"
         }
     }
 
+    /// The text with the percentage, which ends it, in the battery's color.
+    private var pillText: Text {
+        guard let batteryColor, let battery else { return Text(verbatim: text) }
+        let rest = String(text.dropLast(battery.count))
+        return Text("\(Text(verbatim: rest))\(Text(verbatim: battery).foregroundStyle(batteryColor))")
+    }
+
+    private var warning: String {
+        guard model.bottle.link == .connected else { return "" }
+        switch model.bottle.batteryLevel {
+        case .ok: return ""
+        case .low: return ", battery low"
+        case .almostEmpty: return ", battery almost empty"
+        }
+    }
+
     private var dot: Color {
         switch model.bottle.link {
-        case .connected: Theme.blue
+        case .connected: batteryColor ?? Theme.blue
         case .lost: Theme.red
         default: Theme.noData
         }
@@ -173,7 +194,7 @@ private struct BottlePill: View {
                 Image(systemName: "waterbottle.fill")
                     .foregroundStyle(Theme.navy)
                     .opacity(connected ? 1 : 0.45)
-                Text(text)
+                pillText
                     .font(.footnote.weight(.semibold))
                     .foregroundStyle(Theme.ink)
                 Circle()
@@ -185,7 +206,7 @@ private struct BottlePill: View {
             .glassSurface(in: Capsule(), interactive: true)
         }
         .buttonStyle(.pressable)
-        .accessibilityLabel("\(model.bottle.displayName): \(text)")
+        .accessibilityLabel("\(model.bottle.displayName): \(text)\(warning)")
         .accessibilityHint("Opens the bottle in Profile")
     }
 }

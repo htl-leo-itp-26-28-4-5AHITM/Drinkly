@@ -6,6 +6,9 @@ import kotlinx.coroutines.flow.SharedFlow
 import kotlinx.coroutines.flow.StateFlow
 import java.time.Instant
 
+/** How full the bottle's battery is: below 20 % it's low (orange), below 10 % almost empty (red). */
+enum class BatteryLevel { OK, LOW, ALMOST_EMPTY }
+
 enum class BottleLink {
     DISCONNECTED,
     CONNECTING,
@@ -38,6 +41,17 @@ data class BottleState(
     val bluetoothOff: Boolean = false,
 ) {
     val displayName: String get() = nickname ?: name
+
+    /** Unknown counts as OK, so nothing warns before the bottle reported its battery. */
+    val batteryLevel: BatteryLevel
+        get() {
+            val percent = batteryPercent ?: return BatteryLevel.OK
+            return when {
+                percent < 10 -> BatteryLevel.ALMOST_EMPTY
+                percent < 20 -> BatteryLevel.LOW
+                else -> BatteryLevel.OK
+            }
+        }
 
     /** The same state with the names the user gave the bottles. */
     fun withNicknames(names: Map<String, String>): BottleState = copy(

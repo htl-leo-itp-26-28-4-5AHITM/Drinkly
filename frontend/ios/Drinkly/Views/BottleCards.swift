@@ -76,7 +76,7 @@ struct BottleCards: View {
                     if bottle.nickname != nil {
                         Text(bottle.name).font(.footnote).foregroundStyle(Theme.muted)
                     }
-                    Text(status)
+                    statusText
                         .font(.footnote.weight(bottle.link == .lost ? .semibold : .regular))
                         .foregroundStyle(bottle.link == .lost ? Theme.red : Theme.muted)
                     if connected, let fill = bottle.fillMl {
@@ -110,11 +110,23 @@ struct BottleCards: View {
         }
     }
 
+    private var battery: String? {
+        model.bottle.batteryPercent.map { "Battery \($0)%" + (model.bottle.charging ? " (charging)" : "") }
+    }
+
+    /// The status with the battery, which ends it, in the battery's color: orange below 20 %, red below 10 %.
+    private var statusText: Text {
+        guard model.bottle.link == .connected, let color = model.bottle.batteryLevel.color, let battery else {
+            return Text(verbatim: status)
+        }
+        let rest = String(status.dropLast(battery.count))
+        return Text("\(Text(verbatim: rest))\(Text(verbatim: battery).foregroundStyle(color).fontWeight(.semibold))")
+    }
+
     private var status: String {
         let bottle = model.bottle
         switch bottle.link {
         case .connected:
-            let battery = bottle.batteryPercent.map { "Battery \($0)%" + (bottle.charging ? " (charging)" : "") }
             return (["Connected", battery] as [String?]).compactMap { $0 }.joined(separator: " · ")
         case .connecting:
             return bottle.needsChoice ? "Choose your bottle below" : "Looking for your bottle…"

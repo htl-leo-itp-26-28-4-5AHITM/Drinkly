@@ -50,6 +50,8 @@ import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.semantics.Role
 import androidx.compose.ui.semantics.selected
 import androidx.compose.ui.semantics.semantics
+import androidx.compose.ui.text.SpanStyle
+import androidx.compose.ui.text.buildAnnotatedString
 import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
@@ -61,6 +63,7 @@ import at.drinkly.app.ui.components.BottleIcon
 import at.drinkly.app.ui.components.BottleIllustration
 import at.drinkly.app.ui.components.SectionCard
 import at.drinkly.app.ui.theme.DrinklyColors
+import at.drinkly.app.ui.theme.color
 import java.time.Instant
 
 /** How a bottle in the list relates to the phone. */
@@ -121,11 +124,11 @@ private fun StatusCard(
     val bottle = d.bottle
     var renaming by rememberSaveable { mutableStateOf(false) }
     val connected = bottle.link == BottleLink.CONNECTED
+    val battery = bottle.batteryPercent?.let { "Battery $it%" + if (bottle.charging) " (charging)" else "" }
+    // Below 20 % the battery turns orange, below 10 % red
+    val batteryColor = bottle.batteryLevel.color.takeIf { connected }
     val status = when (bottle.link) {
-        BottleLink.CONNECTED -> listOfNotNull(
-            "Connected",
-            bottle.batteryPercent?.let { "Battery $it%" + if (bottle.charging) " (charging)" else "" },
-        ).joinToString(" · ")
+        BottleLink.CONNECTED -> listOfNotNull("Connected", battery).joinToString(" · ")
         BottleLink.CONNECTING -> if (bottle.needsChoice) "Choose your bottle below" else "Looking for your bottle…"
         BottleLink.LOST ->
             if (bottle.bluetoothOff) "Bluetooth is off. Reconnects when it's back on."
@@ -147,7 +150,14 @@ private fun StatusCard(
                 }
                 if (bottle.nickname != null) Text(bottle.name, fontSize = 13.sp, color = DrinklyColors.Muted)
                 Text(
-                    status, fontSize = 13.sp,
+                    buildAnnotatedString {
+                        append(status)
+                        // The battery ends the text
+                        if (batteryColor != null && battery != null) {
+                            addStyle(SpanStyle(color = batteryColor, fontWeight = FontWeight.SemiBold), status.length - battery.length, status.length)
+                        }
+                    },
+                    fontSize = 13.sp,
                     fontWeight = if (bottle.link == BottleLink.LOST) FontWeight.SemiBold else null,
                     color = if (bottle.link == BottleLink.LOST) DrinklyColors.Red else DrinklyColors.Muted,
                 )
