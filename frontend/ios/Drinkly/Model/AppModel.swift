@@ -303,6 +303,11 @@ final class AppModel: ObservableObject {
         showBanner(.success, "Account created. Welcome to Drinkly!")
     }
 
+    func continueAsGuest() async throws {
+        signedIn(try await api.guest())
+        showBanner(.success, "Welcome to Drinkly!")
+    }
+
     func login(email: String, password: String) async throws {
         signedIn(try await api.login(email: email, password: password))
         bottleSetupPending = true

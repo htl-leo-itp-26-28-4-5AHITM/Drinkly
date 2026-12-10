@@ -33,12 +33,14 @@ import androidx.compose.material.icons.Icons
 import androidx.compose.material.icons.rounded.Email
 import androidx.compose.material.icons.rounded.Lock
 import androidx.compose.material.icons.rounded.WaterDrop
+import androidx.compose.material3.AlertDialog
 import androidx.compose.material3.Button
 import androidx.compose.material3.CircularProgressIndicator
 import androidx.compose.material3.ExperimentalMaterial3Api
 import androidx.compose.material3.Icon
 import androidx.compose.material3.OutlinedButton
 import androidx.compose.material3.Text
+import androidx.compose.material3.TextButton
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableStateOf
@@ -88,6 +90,7 @@ fun AuthScreen(
     ssoBusy: Boolean,
     onRegister: suspend (email: String, password: String) -> Unit,
     onLogin: suspend (email: String, password: String) -> Unit,
+    onGuest: suspend () -> Unit,
     onFailure: (Throwable) -> Unit,
     onSso: (SignInMethod) -> Unit,
     onBackendUrl: (String) -> Unit,
@@ -97,8 +100,25 @@ fun AuthScreen(
     var email by rememberSaveable { mutableStateOf("") }
     var password by remember { mutableStateOf("") }
     var busy by remember { mutableStateOf(false) }
+    var confirmGuest by rememberSaveable { mutableStateOf(false) }
     val scope = rememberCoroutineScope()
     val focus = LocalFocusManager.current
+
+    fun continueAsGuest() {
+        confirmGuest = false
+        busy = true
+        scope.launch {
+            try {
+                onGuest()
+            } catch (e: CancellationException) {
+                throw e
+            } catch (e: Exception) {
+                onFailure(e)
+            } finally {
+                busy = false
+            }
+        }
+    }
 
     fun submit() {
         if (email.isBlank() || password.isEmpty() || busy) return
@@ -201,6 +221,14 @@ fun AuthScreen(
                         }
                     }
 
+                    TextButton(
+                        onClick = { confirmGuest = true },
+                        enabled = !busy && !ssoBusy,
+                        modifier = Modifier.align(Alignment.CenterHorizontally),
+                    ) {
+                        Text("Continue without account", fontSize = 14.sp, color = DrinklyColors.NavyOnWater)
+                    }
+
                     DeveloperSettingsCard {
                         Text("Server", fontWeight = FontWeight.SemiBold, color = DrinklyColors.Ink)
                         Spacer(Modifier.height(6.dp))
@@ -209,6 +237,16 @@ fun AuthScreen(
                 }
             }
         }
+    }
+
+    if (confirmGuest) {
+        AlertDialog(
+            onDismissRequest = { confirmGuest = false },
+            title = { Text("Continue without account?") },
+            text = { Text("Without an account you can't log in again or on another device.") },
+            confirmButton = { Button(onClick = ::continueAsGuest) { Text("Continue") } },
+            dismissButton = { TextButton(onClick = { confirmGuest = false }) { Text("Cancel") } },
+        )
     }
 }
 
@@ -312,5 +350,6 @@ private fun ProviderMark(provider: SignInMethod) {
         SignInMethod.DISCORD -> Image(painterResource(R.drawable.ic_discord), contentDescription = null, modifier = mark)
         SignInMethod.FACEBOOK -> Image(painterResource(R.drawable.ic_facebook), contentDescription = null, modifier = mark)
         SignInMethod.EMAIL -> Icon(Icons.Rounded.Email, contentDescription = null, tint = DrinklyColors.Blue, modifier = mark)
+        SignInMethod.GUEST -> Unit
     }
 }

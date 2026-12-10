@@ -34,6 +34,10 @@ public class User extends PanacheEntityBase {
     @Column(name = "created_at", nullable = false)
     public Instant createdAt;
 
+    /** Uses the app without an account: no email or password, so nobody can sign in to it again. */
+    @Column(name = "is_guest", nullable = false)
+    public boolean guest;
+
     public static Optional<User> findByEmail(String email) {
         return find("email", email).firstResultOptional();
     }

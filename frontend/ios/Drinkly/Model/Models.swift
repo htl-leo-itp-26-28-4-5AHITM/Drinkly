@@ -9,7 +9,7 @@ struct DrinkEntry: Identifiable, Hashable {
 
 /// How the current session signed in. The email can only be changed after signing in with email.
 enum SignInMethod: String, Codable, CaseIterable {
-    case email = "EMAIL", google = "GOOGLE", discord = "DISCORD", facebook = "FACEBOOK"
+    case email = "EMAIL", google = "GOOGLE", discord = "DISCORD", facebook = "FACEBOOK", guest = "GUEST"
 
     var title: String {
         switch self {
@@ -17,6 +17,7 @@ enum SignInMethod: String, Codable, CaseIterable {
         case .google: "Google"
         case .discord: "Discord"
         case .facebook: "Facebook"
+        case .guest: "Guest"
         }
     }
 }
@@ -31,6 +32,9 @@ struct Account: Codable, Equatable {
 
     /// After Google, Discord or Facebook, the email is the one the provider confirmed.
     var canChangeEmail: Bool { signInMethod == .email }
+
+    /// Uses the app without an account: no email or password, and no way to sign in again.
+    var isGuest: Bool { signInMethod == .guest }
 
     /// Up to two letters for the avatar.
     var initials: String {

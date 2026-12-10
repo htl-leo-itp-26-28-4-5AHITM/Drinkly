@@ -58,6 +58,11 @@ class DrinklyApi(private val baseUrl: () -> String, private val token: () -> Str
         authResponse(request("POST", "/auth/login", credentials(email, password)))
     }
 
+    /** A guest account; this session is the only way into it. */
+    suspend fun guest(): AuthResponse = withContext(Dispatchers.IO) {
+        authResponse(request("POST", "/auth/guest"))
+    }
+
     /** Where the browser starts a sign-in with Google, Apple or Facebook. */
     fun ssoStartUrl(provider: SignInMethod): String =
         baseUrl().trimEnd('/') + "/auth/sso/${provider.name.lowercase()}/start"

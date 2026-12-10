@@ -136,7 +136,7 @@ private fun DeleteAccountDialogs(account: Account, step: DeleteStep, onStep: (De
             icon = { Icon(Icons.Rounded.Warning, contentDescription = null, tint = DrinklyColors.Red) },
             title = { Text("Delete your account?") },
             text = {
-                val signIn = if (account.signInMethod == SignInMethod.EMAIL) "" else
+                val signIn = if (account.signInMethod == SignInMethod.EMAIL || account.isGuest) "" else
                     " The link to your ${account.signInMethod.title} account is removed as well."
                 Text(
                     "Your account is deleted for good, not just deactivated: your profile, every drink you logged " +
@@ -199,7 +199,7 @@ private fun ProfileForm(account: Account, onSave: suspend (String?, String?) -> 
         )
         if (account.canChangeEmail) {
             InputField(email, { email = it }, "Email", Icons.Rounded.Email, keyboardType = KeyboardType.Email, imeAction = ImeAction.Done)
-        } else {
+        } else if (!account.isGuest) {
             ReadOnlyRow("Email", account.email ?: "–")
         }
         Status(state, saved = "Saved")

@@ -177,6 +177,7 @@ fun DrinklyApp(vm: DrinklyViewModel) {
                         ssoBusy = ssoBusy,
                         onRegister = vm::register,
                         onLogin = vm::login,
+                        onGuest = vm::continueAsGuest,
                         onFailure = vm::showFailure,
                         onSso = openSso,
                         onBackendUrl = { url -> vm.updateSettings { it.copy(backendUrl = url) } },

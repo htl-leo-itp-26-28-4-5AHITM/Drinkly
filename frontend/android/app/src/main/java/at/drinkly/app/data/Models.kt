@@ -11,7 +11,7 @@ data class DrinkEntry(
 )
 
 /** How the current session signed in. The email can only be changed after signing in with email. */
-enum class SignInMethod(val title: String) { EMAIL("Email"), GOOGLE("Google"), DISCORD("Discord"), FACEBOOK("Facebook") }
+enum class SignInMethod(val title: String) { EMAIL("Email"), GOOGLE("Google"), DISCORD("Discord"), FACEBOOK("Facebook"), GUEST("Guest") }
 
 /** The signed-in user. [name] is null until onboarding asked for it. */
 data class Account(
@@ -23,6 +23,9 @@ data class Account(
 ) {
     /** After Google, Discord or Facebook, the email is the one the provider confirmed. */
     val canChangeEmail: Boolean get() = signInMethod == SignInMethod.EMAIL
+
+    /** Uses the app without an account: no email or password, and no way to sign in again. */
+    val isGuest: Boolean get() = signInMethod == SignInMethod.GUEST
 
     /** Up to two letters for the avatar. */
     val initials: String

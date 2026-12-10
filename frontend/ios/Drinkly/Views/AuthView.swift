@@ -15,6 +15,7 @@ struct AuthView: View {
     @State private var password = ""
     /// The way of signing in that is currently working, to show a spinner and block the other buttons.
     @State private var busy: SignInMethod?
+    @State private var confirmGuest = false
     @FocusState private var focus: Field?
 
     var body: some View {
@@ -28,6 +29,10 @@ struct AuthView: View {
                         header
                         VStack(spacing: 14) {
                             card
+                            Button("Continue without account") { confirmGuest = true }
+                                .font(.subheadline)
+                                .foregroundStyle(Color(hex: 0x2B4775)) // navy on the water, in both modes
+                                .disabled(busy != nil)
                             DeveloperSettingsCard {
                                 Text("Server").fontWeight(.semibold).foregroundStyle(Theme.ink)
                                 CommitTextField(value: model.settings.backendUrl, isURL: true) {
@@ -46,6 +51,24 @@ struct AuthView: View {
         }
         .animation(.snappy, value: mode)
         .animation(.snappy, value: showEmailForm)
+        .alert("Continue without account?", isPresented: $confirmGuest) {
+            Button("Cancel", role: .cancel) {}
+            Button("Continue", action: continueAsGuest)
+        } message: {
+            Text("Without an account you can't log in again or on another device.")
+        }
+    }
+
+    private func continueAsGuest() {
+        busy = .guest
+        Task {
+            defer { busy = nil }
+            do {
+                try await model.continueAsGuest()
+            } catch {
+                model.showFailure(error)
+            }
+        }
     }
 
     private var header: some View {
@@ -235,6 +258,8 @@ private struct ProviderMark: View {
             Image("FacebookLogo").resizable().scaledToFit()
         case .email:
             Image(systemName: "envelope.fill").foregroundStyle(Theme.blue)
+        case .guest:
+            EmptyView()
         }
     }
 }

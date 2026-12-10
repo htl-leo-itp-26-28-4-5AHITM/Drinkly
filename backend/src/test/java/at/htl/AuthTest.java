@@ -7,10 +7,15 @@ import static at.htl.Api.uniqueEmail;
 import static org.hamcrest.Matchers.equalTo;
 import static org.hamcrest.Matchers.notNullValue;
 import static org.hamcrest.Matchers.nullValue;
+import static org.junit.jupiter.api.Assertions.assertFalse;
+import static org.junit.jupiter.api.Assertions.assertTrue;
 
 import java.util.Map;
 
 import org.junit.jupiter.api.Test;
+
+import at.htl.account.User;
+import io.quarkus.narayana.jta.QuarkusTransaction;
 
 import io.quarkus.test.junit.QuarkusTest;
 
@@ -144,5 +149,33 @@ class AuthTest {
     @Test
     void deletingNeedsASignIn() {
         json().delete("/me").then().statusCode(401);
+    }
+
+    @Test
+    void aGuestHasNoLoginAndCanOnlyChangeTheName() {
+        Map<String, Object> response = json().post("/auth/guest").then().statusCode(201)
+                .body("user.signInMethod", equalTo("GUEST"))
+                .body("user.email", nullValue())
+                .body("user.name", nullValue())
+                .body("user.hasPassword", equalTo(false))
+                .extract().path("$");
+        String token = (String) response.get("token");
+        long id = ((Number) as(token).get("/me").then().statusCode(200).extract().path("id")).longValue();
+        assertTrue(QuarkusTransaction.requiringNew().call(() -> User.<User>findById(id).guest));
+
+        as(token).body(Map.of("name", "Gast")).patch("/me").then().statusCode(200).body("name", equalTo("Gast"));
+        as(token).body(Map.of("name", "Gregor")).patch("/me").then().statusCode(200).body("name", equalTo("Gregor"));
+        as(token).body(Map.of("email", uniqueEmail())).patch("/me").then().statusCode(403);
+        as(token).body(Map.of("currentPassword", "x", "newPassword", "battery staple"))
+                .put("/me/password").then().statusCode(400);
+        as(token).body(Map.of("amountMl", 250)).post("/drinks").then().statusCode(201);
+        as(token).delete("/me").then().statusCode(204);
+    }
+
+    @Test
+    void accountsWithEmailAreNoGuests() {
+        String token = register();
+        long id = ((Number) as(token).get("/me").then().extract().path("id")).longValue();
+        assertFalse(QuarkusTransaction.requiringNew().call(() -> User.<User>findById(id).guest));
     }
 }

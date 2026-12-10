@@ -83,7 +83,7 @@ struct EditProfileView: View {
         if account.canChangeEmail {
             InputField(placeholder: "Email", text: $email, icon: "envelope.fill",
                        contentType: .emailAddress, keyboard: .emailAddress)
-        } else {
+        } else if !account.isGuest {
             row("Email", account.email ?? "–")
         }
         status(profileState, saved: "Saved")
@@ -192,7 +192,7 @@ struct EditProfileView: View {
     }
 
     private func deleteExplanation(_ account: Account) -> String {
-        let signIn = account.signInMethod == .email ? ""
+        let signIn = account.signInMethod == .email || account.isGuest ? ""
             : " The link to your \(account.signInMethod.title) account is removed as well."
         return "Your account is deleted for good, not just deactivated: your profile, every drink you logged "
             + "and the names of your bottles.\(signIn) You're signed out on all your devices, and none "

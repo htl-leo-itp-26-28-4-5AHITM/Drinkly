@@ -267,6 +267,11 @@ class DrinklyViewModel(app: Application) : AndroidViewModel(app) {
         showBanner(true, "Account created. Welcome to Drinkly!")
     }
 
+    suspend fun continueAsGuest() {
+        signedIn(api.guest())
+        showBanner(true, "Welcome to Drinkly!")
+    }
+
     suspend fun login(email: String, password: String) {
         val response = api.login(email, password)
         signedIn(response)

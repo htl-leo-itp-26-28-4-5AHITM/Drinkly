@@ -71,6 +71,11 @@ struct DrinklyAPI {
         try await decode(send(json("POST", "/auth/login", Credentials(email: email, password: password))))
     }
 
+    /// A guest account; this session is the only way into it.
+    func guest() async throws -> AuthResponse {
+        try await decode(send(request("POST", "/auth/guest")))
+    }
+
     /// Where the app sends the browser to sign in with a provider.
     func ssoStartURL(_ provider: SignInMethod) throws -> URL {
         try request("GET", "/auth/sso/\(provider.rawValue.lowercased())/start").url!

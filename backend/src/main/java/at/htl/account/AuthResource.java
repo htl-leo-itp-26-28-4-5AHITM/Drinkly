@@ -44,6 +44,20 @@ public class AuthResource {
                 .build();
     }
 
+    /** A guest account with only a name, set during onboarding; this session is the only way into it. */
+    @POST
+    @Path("/guest")
+    @Transactional
+    public Response guest() {
+        User user = Accounts.newUser(null, null);
+        user.guest = true;
+        user.persist();
+        String token = sessions.start(user, SignInMethod.GUEST);
+        return Response.status(Response.Status.CREATED)
+                .entity(new AuthResponse(token, UserView.of(user, SignInMethod.GUEST), null))
+                .build();
+    }
+
     @POST
     @Path("/login")
     @Transactional
