@@ -11,6 +11,10 @@ struct BottleCards: View {
     /// How long "Search for bottles" looks around while a bottle is connected.
     private static let searchFor: Duration = .seconds(10)
 
+    // TODO before the final release: decide whether "Find my bottle" stays (set this to true) or goes
+    // (then also remove ringBottle in AppModel and ring() in BluetoothBottle). Same switch in the Android BottleCards.
+    private static let showFindMyBottle = false
+
     var body: some View {
         VStack(alignment: .leading, spacing: 14) {
             statusCard
@@ -91,7 +95,7 @@ struct BottleCards: View {
             Button(bottle.link == .disconnected ? "Connect" : "Disconnect") { model.toggleBottle() }
                 .prominentCapsuleButton(size: .regular)
                 .frame(maxWidth: .infinity)
-            if connected && model.canRingBottle {
+            if Self.showFindMyBottle && connected && model.canRingBottle {
                 Button {
                     model.ringBottle()
                 } label: {

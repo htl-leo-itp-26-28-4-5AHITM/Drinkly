@@ -113,6 +113,10 @@ fun BottleCards(
 /** How long "Search for bottles" looks around while a bottle is connected. */
 private const val SEARCH_MS = 10_000L
 
+// TODO before the final release: decide whether "Find my bottle" stays (set this to true) or goes
+//  (then also remove ringBottle in the view model and ring() in BluetoothBottle). Same switch in the iOS BottleCards.
+private const val SHOW_FIND_MY_BOTTLE = false
+
 @Composable
 private fun StatusCard(
     d: Dashboard,
@@ -174,7 +178,7 @@ private fun StatusCard(
         Button(onClick = onToggle, modifier = Modifier.fillMaxWidth()) {
             Text(if (bottle.link == BottleLink.DISCONNECTED) "Connect" else "Disconnect", fontWeight = FontWeight.SemiBold)
         }
-        if (connected && onRingBottle != null) {
+        if (SHOW_FIND_MY_BOTTLE && connected && onRingBottle != null) {
             Spacer(Modifier.height(10.dp))
             OutlinedButton(onClick = onRingBottle, modifier = Modifier.fillMaxWidth()) {
                 Icon(Icons.AutoMirrored.Rounded.VolumeUp, contentDescription = null, modifier = Modifier.size(18.dp))
