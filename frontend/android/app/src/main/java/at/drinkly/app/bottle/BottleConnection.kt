@@ -6,7 +6,13 @@ import kotlinx.coroutines.flow.SharedFlow
 import kotlinx.coroutines.flow.StateFlow
 import java.time.Instant
 
-enum class BottleLink { DISCONNECTED, CONNECTING, CONNECTED }
+enum class BottleLink {
+    DISCONNECTED,
+    CONNECTING,
+    CONNECTED,
+    /** Wanted, but out of reach: out of range, or Bluetooth is off ([BottleState.bluetoothOff]). Reconnects by itself. */
+    LOST,
+}
 
 data class BottleState(
     /** The name the bottle advertises, e.g. "Drinkly Bottle 4F2A". */
@@ -28,6 +34,8 @@ data class BottleState(
     val needsChoice: Boolean = false,
     /** Whether the phone is looking for bottles right now (not when Bluetooth is off or not allowed). */
     val searching: Boolean = false,
+    /** Bluetooth is off or not allowed, so no bottle can be found or connected until it's back. */
+    val bluetoothOff: Boolean = false,
 ) {
     val displayName: String get() = nickname ?: name
 
@@ -155,6 +163,12 @@ interface BottleConnection {
 
     /** While on, keeps looking for bottles even when one is connected, to list the others (Profile). */
     fun setDiscovering(on: Boolean)
+
+    /** Pulled to refresh: reads the fill level and battery again, or looks for the bottle afresh while it's away. */
+    fun refresh()
+
+    /** Lets go of the bottle and of Bluetooth for good. */
+    fun close()
 
     /**
      * Whether the only bottle in range is connected by itself the first time. Off while the user picks one

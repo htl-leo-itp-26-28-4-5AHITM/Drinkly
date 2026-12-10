@@ -167,6 +167,16 @@ final class AppModel: ObservableObject {
         }
     }
 
+    /// Pulled down on Today: the drinks from the backend, and the bottle's connection and fill level.
+    func pullToRefresh() async {
+        bottleConnection.refresh()
+        now = .now
+        markActive()
+        await load()
+        await refreshAccount()
+        await loadBottleNames()
+    }
+
     /// Called when the app comes back to the foreground.
     func requestIntro() {
         introRequest = UUID()
@@ -341,6 +351,13 @@ final class AppModel: ObservableObject {
         try await api.changePassword(current: current, new: new)
     }
 
+    /// Deletes the account on the server, then forgets it here like a logout.
+    func deleteAccount() async throws {
+        try await api.deleteAccount()
+        signedOut()
+        showBanner(.success, "Your account was deleted.")
+    }
+
     func logout() {
         let api = api
         Task { try? await api.logout() }
@@ -351,13 +368,6 @@ final class AppModel: ObservableObject {
     func showBanner(_ kind: Banner.Kind, _ message: String) {
         bannerTask?.cancel()
         banner = Banner(kind: kind, message: message)
-    /// Deletes the account on the server, then forgets it here like a logout.
-    func deleteAccount() async throws {
-        try await api.deleteAccount()
-        signedOut()
-        showBanner(.success, "Your account was deleted.")
-    }
-
         AccessibilityNotification.Announcement(message).post()
         bannerTask = Task {
             try? await Task.sleep(for: .seconds(kind == .success ? 3 : 4.5))

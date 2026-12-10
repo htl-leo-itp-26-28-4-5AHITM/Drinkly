@@ -2,6 +2,8 @@ import Foundation
 
 enum BottleLink {
     case disconnected, connecting, connected
+    /// Wanted, but out of reach: out of range, or Bluetooth is off (`BottleState.bluetoothOff`). Reconnects by itself.
+    case lost
 }
 
 struct BottleState {
@@ -24,6 +26,8 @@ struct BottleState {
     var needsChoice = false
     /// Whether the phone is looking for bottles right now (not when Bluetooth is off).
     var searching = false
+    /// Bluetooth is off or not allowed, so no bottle can be found or connected until it's back.
+    var bluetoothOff = false
 
     var displayName: String { nickname ?? name }
 }
@@ -146,6 +150,8 @@ protocol BottleConnection: AnyObject {
     func disconnect()
     /// Connects to `bottle` from `state.nearby` and remembers it as yours.
     func choose(_ bottle: NearbyBottle)
+    /// Pulled to refresh: reads the fill level and battery again, or looks for the bottle afresh while it's away.
+    func refresh()
 }
 
 /// Demo bottles: two of them are "in range", so choosing one can be tried out. The chosen one pairs after a
@@ -224,6 +230,9 @@ final class SimulatedBottle: BottleConnection {
         state.batteryPercent = nil
         connect()
     }
+
+    // The demo bottles never go out of range, so there is nothing to look for again
+    func refresh() {}
 
     func simulateSip(milliliters: Int) {
         guard state.link == .connected else { return }

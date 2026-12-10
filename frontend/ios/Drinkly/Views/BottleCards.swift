@@ -6,6 +6,10 @@ struct BottleCards: View {
     @EnvironmentObject private var model: AppModel
     @State private var renaming = false
     @State private var newName = ""
+    @State private var searchRequested = false
+
+    /// How long "Search for bottles" looks around while a bottle is connected.
+    private static let searchFor: Duration = .seconds(10)
 
     var body: some View {
         VStack(alignment: .leading, spacing: 14) {
@@ -20,8 +24,24 @@ struct BottleCards: View {
         } message: {
             Text("Only shown in this app. Leave it empty to use \u{201C}\(model.bottle.name)\u{201D}.")
         }
-        .onAppear { model.setBottleDiscovery(true) }
-        .onDisappear { model.setBottleDiscovery(false) }
+        // Bottles in range are only looked for by themselves while no bottle is connected; otherwise on request, briefly
+        .task(id: [model.bottle.link == .connected, searchRequested]) {
+            if model.bottle.link != .connected {
+                model.setBottleDiscovery(true)
+            } else if searchRequested {
+                model.setBottleDiscovery(true)
+                try? await Task.sleep(for: Self.searchFor)
+                guard !Task.isCancelled else { return }
+                model.setBottleDiscovery(false)
+                searchRequested = false
+            } else {
+                model.setBottleDiscovery(false)
+            }
+        }
+        .onDisappear {
+            model.setBottleDiscovery(false)
+            searchRequested = false
+        }
         .animation(.default, value: model.bottle.nearby.map(\.shown))
         .animation(.default, value: model.bottle.needsChoice)
     }
@@ -56,7 +76,9 @@ struct BottleCards: View {
                     if bottle.nickname != nil {
                         Text(bottle.name).font(.footnote).foregroundStyle(Theme.muted)
                     }
-                    Text(status).font(.footnote).foregroundStyle(Theme.muted)
+                    Text(status)
+                        .font(.footnote.weight(bottle.link == .lost ? .semibold : .regular))
+                        .foregroundStyle(bottle.link == .lost ? Theme.red : Theme.muted)
                     if connected, let fill = bottle.fillMl {
                         Text(bottle.capacityMl.map { "\(Liters.text(fill)) of \(Liters.text($0)) left" } ?? "\(Liters.text(fill)) left")
                             .font(.footnote)
@@ -96,6 +118,10 @@ struct BottleCards: View {
             return (["Connected", battery] as [String?]).compactMap { $0 }.joined(separator: " · ")
         case .connecting:
             return bottle.needsChoice ? "Choose your bottle below" : "Looking for your bottle…"
+        case .lost:
+            return bottle.bluetoothOff
+                ? "Bluetooth is off. Reconnects when it's back on."
+                : "Out of range. Reconnects when it's nearby again."
         case .disconnected:
             return "Not connected"
         }
@@ -105,8 +131,8 @@ struct BottleCards: View {
 
     private var nearbyCard: some View {
         let bottle = model.bottle
-        // The connected bottle may stop advertising, so it's listed even when the scan doesn't see it
-        let current = bottle.link == .disconnected ? nil : bottle.id
+        // The connected bottle may stop advertising, so it's listed even when the scan doesn't see it; one out of range isn't
+        let current = bottle.link == .connected || bottle.link == .connecting ? bottle.id : nil
         var rows = bottle.nearby
         if let current, !rows.contains(where: { $0.id == current }) {
             rows.insert(NearbyBottle(id: current, name: bottle.name, nickname: bottle.nickname, rssi: 0, lastSeen: .now), at: 0)
@@ -121,19 +147,28 @@ struct BottleCards: View {
             ForEach(rows) { row in
                 NearbyRow(bottle: row, state: rowState(row, current: current)) { model.chooseBottle(row) }
             }
-            // While Profile is open the phone keeps looking, so new bottles show up here
-            HStack(spacing: 10) {
-                if bottle.searching {
-                    ProgressView()
-                    Text(rows.isEmpty ? "Searching for bottles…" : "Searching for new bottles…")
-                } else {
-                    Image(systemName: "antenna.radiowaves.left.and.right.slash")
-                    Text("Turn on Bluetooth to find bottles.")
+            // Without a connected bottle the phone keeps looking, so new bottles show up here; with one, on request
+            if bottle.searching || bottle.bluetoothOff {
+                HStack(spacing: 10) {
+                    if bottle.searching {
+                        ProgressView()
+                        Text(rows.isEmpty ? "Searching for bottles…" : "Searching for new bottles…")
+                    } else {
+                        Image(systemName: "antenna.radiowaves.left.and.right.slash")
+                        Text("Turn on Bluetooth to find bottles.")
+                    }
                 }
+                .font(.footnote)
+                .foregroundStyle(Theme.muted)
+                .padding(.vertical, 6)
+            } else {
+                Button {
+                    searchRequested = true
+                } label: {
+                    Label("Search for bottles", systemImage: "magnifyingglass").frame(maxWidth: .infinity)
+                }
+                .secondaryCapsuleButton()
             }
-            .font(.footnote)
-            .foregroundStyle(Theme.muted)
-            .padding(.vertical, 6)
         }
     }
 

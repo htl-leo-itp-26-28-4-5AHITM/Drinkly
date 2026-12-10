@@ -18,6 +18,7 @@ import androidx.compose.material.icons.Icons
 import androidx.compose.material.icons.automirrored.rounded.VolumeUp
 import androidx.compose.material.icons.rounded.BluetoothDisabled
 import androidx.compose.material.icons.rounded.CheckCircle
+import androidx.compose.material.icons.rounded.Search
 import androidx.compose.material.icons.rounded.TouchApp
 import androidx.compose.material3.Button
 import androidx.compose.material3.CircularProgressIndicator
@@ -40,6 +41,8 @@ import androidx.compose.ui.text.input.ImeAction
 import androidx.compose.ui.text.input.KeyboardCapitalization
 import at.drinkly.app.bottle.BottleNicknames
 import androidx.compose.runtime.DisposableEffect
+import androidx.compose.runtime.LaunchedEffect
+import kotlinx.coroutines.delay
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.clip
@@ -79,17 +82,33 @@ fun BottleCards(
     /** Only for a bottle over Bluetooth. */
     onRingBottle: (() -> Unit)?,
 ) {
-    // While Profile is open, the app keeps listing the bottles in range
+    // Bottles in range are only looked for by themselves while no bottle is connected; otherwise on request, briefly
+    val connected = d.bottle.link == BottleLink.CONNECTED
+    var searchRequested by rememberSaveable { mutableStateOf(false) }
+    LaunchedEffect(connected, searchRequested) {
+        when {
+            !connected -> onDiscovering(true)
+            searchRequested -> {
+                onDiscovering(true)
+                delay(SEARCH_MS)
+                onDiscovering(false)
+                searchRequested = false
+            }
+            else -> onDiscovering(false)
+        }
+    }
     DisposableEffect(Unit) {
-        onDiscovering(true)
         onDispose { onDiscovering(false) }
     }
 
     Column(verticalArrangement = Arrangement.spacedBy(14.dp)) {
         StatusCard(d, onToggle, onRename, onSimulateSip, onRingBottle)
-        NearbyCard(d, onChoose)
+        NearbyCard(d, onChoose, onSearch = { searchRequested = true })
     }
 }
+
+/** How long "Search for bottles" looks around while a bottle is connected. */
+private const val SEARCH_MS = 10_000L
 
 @Composable
 private fun StatusCard(
@@ -108,6 +127,9 @@ private fun StatusCard(
             bottle.batteryPercent?.let { "Battery $it%" + if (bottle.charging) " (charging)" else "" },
         ).joinToString(" · ")
         BottleLink.CONNECTING -> if (bottle.needsChoice) "Choose your bottle below" else "Looking for your bottle…"
+        BottleLink.LOST ->
+            if (bottle.bluetoothOff) "Bluetooth is off. Reconnects when it's back on."
+            else "Out of range. Reconnects when it's nearby again."
         BottleLink.DISCONNECTED -> "Not connected"
     }
     SectionCard("Bottle") {
@@ -124,7 +146,11 @@ private fun StatusCard(
                     }
                 }
                 if (bottle.nickname != null) Text(bottle.name, fontSize = 13.sp, color = DrinklyColors.Muted)
-                Text(status, fontSize = 13.sp, color = DrinklyColors.Muted)
+                Text(
+                    status, fontSize = 13.sp,
+                    fontWeight = if (bottle.link == BottleLink.LOST) FontWeight.SemiBold else null,
+                    color = if (bottle.link == BottleLink.LOST) DrinklyColors.Red else DrinklyColors.Muted,
+                )
                 val fill = bottle.fillMl
                 if (connected && fill != null) {
                     Text(
@@ -187,10 +213,10 @@ private fun RenameDialog(current: String, ownName: String, onDismiss: () -> Unit
 }
 
 @Composable
-private fun NearbyCard(d: Dashboard, onChoose: (NearbyBottle) -> Unit) {
+private fun NearbyCard(d: Dashboard, onChoose: (NearbyBottle) -> Unit, onSearch: () -> Unit) {
     val bottle = d.bottle
-    // The connected bottle may stop advertising, so it's listed even when the scan doesn't see it
-    val current = if (bottle.link == BottleLink.DISCONNECTED) null else bottle.id
+    // The connected bottle may stop advertising, so it's listed even when the scan doesn't see it; one out of range isn't
+    val current = bottle.id?.takeIf { bottle.link == BottleLink.CONNECTED || bottle.link == BottleLink.CONNECTING }
     val rows = bottle.nearby.toMutableList()
     if (current != null && rows.none { it.id == current }) {
         rows.add(0, NearbyBottle(current, bottle.name, 0, Instant.now(), bottle.nickname))
@@ -213,16 +239,22 @@ private fun NearbyCard(d: Dashboard, onChoose: (NearbyBottle) -> Unit) {
             }
             NearbyRow(row, state, onChoose = { onChoose(row) })
         }
-        // While Profile is open the phone keeps looking, so new bottles show up here
-        Row(Modifier.padding(vertical = 6.dp), verticalAlignment = Alignment.CenterVertically) {
-            if (bottle.searching) {
+        // Without a connected bottle the phone keeps looking, so new bottles show up here; with one, on request
+        when {
+            bottle.searching -> Row(Modifier.padding(vertical = 6.dp), verticalAlignment = Alignment.CenterVertically) {
                 CircularProgressIndicator(Modifier.size(16.dp), strokeWidth = 2.dp)
                 Spacer(Modifier.width(10.dp))
                 Text(if (rows.isEmpty()) "Searching for bottles…" else "Searching for new bottles…", fontSize = 13.sp, color = DrinklyColors.Muted)
-            } else {
+            }
+            bottle.bluetoothOff -> Row(Modifier.padding(vertical = 6.dp), verticalAlignment = Alignment.CenterVertically) {
                 Icon(Icons.Rounded.BluetoothDisabled, contentDescription = null, tint = DrinklyColors.Muted, modifier = Modifier.size(16.dp))
                 Spacer(Modifier.width(10.dp))
                 Text("Turn on and allow Bluetooth to find bottles.", fontSize = 13.sp, color = DrinklyColors.Muted)
+            }
+            else -> OutlinedButton(onClick = onSearch, modifier = Modifier.fillMaxWidth()) {
+                Icon(Icons.Rounded.Search, contentDescription = null, modifier = Modifier.size(18.dp))
+                Spacer(Modifier.width(8.dp))
+                Text("Search for bottles")
             }
         }
     }

@@ -31,24 +31,30 @@ struct TodayView: View {
                 .frame(maxWidth: .infinity, maxHeight: .infinity)
                 .ignoresSafeArea()
 
-                VStack(alignment: .leading, spacing: 24) {
-                    HStack {
-                        BottlePill()
+                // Pulling down from the top refreshes the drinks and the bottle; the screen itself doesn't scroll
+                ScrollView {
+                    VStack(alignment: .leading, spacing: 24) {
+                        HStack {
+                            BottlePill()
+                            Spacer()
+                            CloudButton()
+                        }
+                        Text("\(greeting(model.now)), \(model.account?.name ?? "")")
+                            .font(.system(size: 24, weight: .semibold))
+                            .foregroundStyle(Theme.navy)
+                            .accessibilityAddTraits(.isHeader)
                         Spacer()
-                        CloudButton()
+                        // The main action, within thumb reach above the tab bar
+                        AddButton { showAddSheet = true }
+                            .frame(maxWidth: .infinity)
+                            .padding(.bottom, 32)
                     }
-                    Text("\(greeting(model.now)), \(model.account?.name ?? "")")
-                        .font(.system(size: 24, weight: .semibold))
-                        .foregroundStyle(Theme.navy)
-                        .accessibilityAddTraits(.isHeader)
-                    Spacer()
-                    // The main action, within thumb reach above the tab bar
-                    AddButton { showAddSheet = true }
-                        .frame(maxWidth: .infinity)
-                        .padding(.bottom, 32)
+                    .padding(.horizontal, 24)
+                    .padding(.top, 12)
+                    .frame(height: geo.size.height)
                 }
-                .padding(.horizontal, 24)
-                .padding(.top, 12)
+                .scrollIndicators(.hidden)
+                .refreshable { await model.pullToRefresh() }
             }
         }
         .task(id: model.introRequest) { await playIntro() }
@@ -147,7 +153,16 @@ private struct BottlePill: View {
         switch model.bottle.link {
         case .connected: (["Paired"] + [model.bottle.batteryPercent.map { "\($0) %" }].compactMap { $0 }).joined(separator: " · ")
         case .connecting: model.bottle.needsChoice ? "Choose bottle" : "Pairing…"
+        case .lost: model.bottle.bluetoothOff ? "Bluetooth off" : "Out of range"
         case .disconnected: "Bottle off"
+        }
+    }
+
+    private var dot: Color {
+        switch model.bottle.link {
+        case .connected: Theme.blue
+        case .lost: Theme.red
+        default: Theme.noData
         }
     }
 
@@ -162,7 +177,7 @@ private struct BottlePill: View {
                     .font(.footnote.weight(.semibold))
                     .foregroundStyle(Theme.ink)
                 Circle()
-                    .fill(connected ? Theme.blue : Theme.noData)
+                    .fill(dot)
                     .frame(width: 8, height: 8)
             }
             .padding(.horizontal, 12)
@@ -175,21 +190,21 @@ private struct BottlePill: View {
     }
 }
 
-/// Backend status as a cloud; tap to reload.
+/// Backend status as a cloud, checked while live and crossed out otherwise; tap to reload.
 private struct CloudButton: View {
     @EnvironmentObject private var model: AppModel
 
     var body: some View {
-        let offline = model.errorMessage != nil
-        let (symbol, description) = offline
-            ? ("icloud.slash.fill", "Backend offline, tap to retry")
-            : model.isLive
-                ? ("checkmark.icloud.fill", "Live connection to the backend")
-                : ("arrow.clockwise.icloud.fill", "Connecting to the backend")
+        let live = model.isLive && model.errorMessage == nil
+        let (symbol, description) = live
+            ? ("checkmark.icloud.fill", "Live connection to the backend")
+            : model.errorMessage != nil
+                ? ("icloud.slash.fill", "Backend offline, tap to retry")
+                : ("icloud.slash.fill", "Not connected to the backend, tap to retry")
         Button { model.refresh() } label: {
             Image(systemName: symbol)
                 .font(.system(size: 18, weight: .semibold))
-                .foregroundStyle(offline ? Theme.red : Theme.blue)
+                .foregroundStyle(live ? Theme.blue : Theme.red)
                 .contentTransition(.symbolEffect(.replace))
                 .frame(width: 44, height: 44)
                 .glassSurface(in: Circle(), interactive: true)

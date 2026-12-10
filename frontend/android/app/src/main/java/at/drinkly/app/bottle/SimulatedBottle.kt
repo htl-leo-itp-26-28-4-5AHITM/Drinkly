@@ -83,6 +83,11 @@ class SimulatedBottle(context: Context, private val scope: CoroutineScope) : Bot
         }
     }
 
+    // The demo bottles never go out of range, so there is nothing to look for again
+    override fun refresh() {}
+
+    override fun close() = disconnect()
+
     fun simulateSip(milliliters: Int) {
         if (_state.value.link != BottleLink.CONNECTED) return
         _state.update { it.copy(lastSync = Instant.now()) }

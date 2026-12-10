@@ -207,6 +207,16 @@ class DrinklyViewModel(app: Application) : AndroidViewModel(app) {
         }
     }
 
+    /** Pulled down on Today: the drinks from the backend, and the bottle's connection and fill level. */
+    fun pullToRefresh() {
+        bottle.refresh()
+        refresh()
+    }
+
+    override fun onCleared() {
+        bottle.close()
+    }
+
     fun addDrink(milliliters: Int, takenAt: Instant? = null, fromBottle: Boolean = false) {
         if (session.token.value == null) return
         viewModelScope.launch {
@@ -316,6 +326,13 @@ class DrinklyViewModel(app: Application) : AndroidViewModel(app) {
 
     suspend fun changePassword(current: String, new: String) = api.changePassword(current, new)
 
+    /** Deletes the account on the server, then forgets it here like a logout. */
+    suspend fun deleteAccount() {
+        api.deleteAccount()
+        signedOut()
+        showBanner(true, "Your account was deleted.")
+    }
+
     fun logout() {
         val token = session.token.value
         viewModelScope.launch {
@@ -324,13 +341,6 @@ class DrinklyViewModel(app: Application) : AndroidViewModel(app) {
         }
         signedOut()
         showBanner(true, "You're logged out.")
-    }
-
-    /** Deletes the account on the server, then forgets it here like a logout. */
-    suspend fun deleteAccount() {
-        api.deleteAccount()
-        signedOut()
-        showBanner(true, "Your account was deleted.")
     }
 
     private fun signedIn(response: DrinklyApi.AuthResponse) {

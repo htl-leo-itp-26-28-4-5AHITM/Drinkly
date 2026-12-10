@@ -3,7 +3,7 @@ import Foundation
 
 /// The bottle over Bluetooth LE, speaking `BottleProtocol`. Lists the Drinkly bottles in range, connects
 /// to the one the user chose (or the only one in range, the first time), subscribes to sips, battery and
-/// fill level, and reconnects whenever the bottle goes out of range and comes back.
+/// fill level, and reconnects whenever the bottle goes out of range and comes back, or Bluetooth is turned back on.
 @MainActor
 final class BluetoothBottle: NSObject, BottleConnection {
     private(set) var state = BottleState() {
@@ -35,11 +35,15 @@ final class BluetoothBottle: NSObject, BottleConnection {
     private var scanning = false
     private var autoChoice: Task<Void, Never>?
     private var pruning: Task<Void, Never>?
+    /// Shows the bottle as out of range when it doesn't turn up in time.
+    private var notFound: Task<Void, Never>?
 
     /// A bottle that wasn't heard from for this long is out of range.
     private static let forgetAfter: TimeInterval = 8
     /// How long to look around before taking the only bottle in range.
     private static let lookAround: Duration = .seconds(2)
+    /// How long the chosen bottle may take to turn up before it shows as out of range.
+    private static let findWithin: Duration = .seconds(10)
 
     override init() {
         super.init()
@@ -48,13 +52,20 @@ final class BluetoothBottle: NSObject, BottleConnection {
 
     func connect() {
         wanted = true
-        state.link = .connecting
-        updateScan()
-        connectIfFound(includingConnected: true)
+        switch central.state {
+        case .poweredOff, .unauthorized, .unsupported:
+            // Picked up again when Bluetooth is turned on
+            state.bluetoothOff = true
+            state.link = .lost
+        default:
+            // Before Core Bluetooth knows its state this waits for it to power on
+            lookFor()
+        }
     }
 
     func disconnect() {
         wanted = false
+        notFound?.cancel()
         if let peripheral { central.cancelPeripheralConnection(peripheral) }
         peripheral = nil
         commandCharacteristic = nil
@@ -74,17 +85,57 @@ final class BluetoothBottle: NSObject, BottleConnection {
             commandCharacteristic = nil
             clearReadings()
         }
-        state.link = state.id == bottle.id && peripheral != nil ? state.link : .connecting
-        if peripheral == nil, let entry = found[bottle.id] {
-            attach(entry.peripheral, name: entry.bottle.name)
+        if peripheral == nil {
+            lookFor()
+        } else {
+            updateScan()
         }
-        updateScan()
+    }
+
+    func refresh() {
+        guard central.state == .poweredOn else { return }
+        if let peripheral, state.link == .connected {
+            // Asks again, in case an update got lost
+            let service = peripheral.services?.first { $0.uuid == BottleProtocol.service }
+            for characteristic in service?.characteristics ?? []
+            where characteristic.uuid == BottleProtocol.fill || characteristic.uuid == BottleProtocol.battery {
+                peripheral.readValue(for: characteristic)
+            }
+            return
+        }
+        guard wanted else { return }
+        // Starts over: gives up an attempt that may hang and only trusts bottles heard from from now on
+        if let peripheral { central.cancelPeripheralConnection(peripheral) }
+        peripheral = nil
+        commandCharacteristic = nil
+        found = [:]
+        publishNearby()
+        lookFor()
     }
 
     /// Makes the bottle light up and beep.
     func ring() {
         guard let peripheral, let commandCharacteristic else { return }
         peripheral.writeValue(Data([BottleProtocol.ring]), for: commandCharacteristic, type: .withResponse)
+    }
+
+    /// Looks for the bottle; if it doesn't turn up within a few seconds it shows as out of range, but is still looked for.
+    private func lookFor() {
+        state.bluetoothOff = false
+        state.link = .connecting
+        startNotFoundTimer()
+        updateScan()
+        connectIfFound(includingConnected: true)
+    }
+
+    private func startNotFoundTimer() {
+        notFound?.cancel()
+        notFound = Task { [weak self] in
+            try? await Task.sleep(for: Self.findWithin)
+            guard let self, !Task.isCancelled else { return }
+            // Without a chosen bottle the user has to pick one, that's not "out of range"
+            if wanted, chosen != nil, state.link == .connecting { state.link = .lost }
+        }
     }
 
     // MARK: Scanning
@@ -178,14 +229,20 @@ final class BluetoothBottle: NSObject, BottleConnection {
         found.delegate = self
         state.id = found.identifier.uuidString
         state.name = name
+        state.link = .connecting
+        // A connection attempt waits for the bottle as long as it takes; meanwhile it shows as out of range
+        startNotFoundTimer()
         central.connect(found)
         updateScan()
     }
 
     private func lost() {
+        // Only a bottle that advertises again is back; until then it's out of range
+        if let peripheral { found[peripheral.identifier.uuidString] = nil }
         peripheral = nil
         commandCharacteristic = nil
-        state.link = wanted ? .connecting : .disconnected
+        publishNearby()
+        state.link = wanted ? .lost : .disconnected
         updateScan()
         // Only a bottle that advertises again is back; a lingering link may have lost the service
         connectIfFound(includingConnected: false)
@@ -221,18 +278,28 @@ final class BluetoothBottle: NSObject, BottleConnection {
 extension BluetoothBottle: CBCentralManagerDelegate {
     nonisolated func centralManagerDidUpdateState(_ central: CBCentralManager) {
         MainActor.assumeIsolated {
-            if central.state == .poweredOn {
+            switch central.state {
+            case .poweredOn:
                 scanning = false
-                updateScan()
-                connectIfFound(includingConnected: true)
-            } else {
+                if wanted {
+                    lookFor()
+                } else {
+                    state.bluetoothOff = false
+                    updateScan()
+                }
+            case .unknown:
+                break
+            default:
+                // Off, not allowed or resetting: the connection and the scan end with Bluetooth
+                notFound?.cancel()
                 scanning = false
-                state.searching = false
                 peripheral = nil
                 commandCharacteristic = nil
                 found = [:]
+                state.searching = false
                 state.nearby = []
-                if state.link == .connected { state.link = .connecting }
+                state.bluetoothOff = true
+                state.link = wanted ? .lost : .disconnected
             }
         }
     }

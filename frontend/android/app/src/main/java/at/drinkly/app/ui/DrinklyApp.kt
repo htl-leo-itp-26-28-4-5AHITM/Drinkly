@@ -267,6 +267,7 @@ private fun MainTabs(
                     dashboard,
                     onAdd = vm::addDrink,
                     onRefresh = vm::refresh,
+                    onPullRefresh = vm::pullToRefresh,
                     onBottle = {
                         showBottle = true
                         onTab(Tab.PROFILE)
@@ -287,8 +288,8 @@ private fun MainTabs(
                     onRingBottle = if (vm.canRingBottle) vm::ringBottle else null,
                     onSaveProfile = vm::updateProfile,
                     onChangePassword = vm::changePassword,
-                    onLogout = vm::logout,
                     onDeleteAccount = vm::deleteAccount,
+                    onLogout = vm::logout,
                     showBottle = showBottle,
                     onBottleShown = { showBottle = false },
                 )
