@@ -84,7 +84,7 @@ struct EditProfileView: View {
             InputField(placeholder: "Email", text: $email, icon: "envelope.fill",
                        contentType: .emailAddress, keyboard: .emailAddress)
         } else {
-            lockedEmail(account)
+            row("Email", account.email ?? "–")
         }
         status(profileState, saved: "Saved")
         Button {
@@ -94,17 +94,6 @@ struct EditProfileView: View {
         }
         .prominentCapsuleButton(size: .regular)
         .disabled(!profileChanged(account) || profileState == .saving)
-    }
-
-    /// After Google, Discord or Facebook the email is the one the provider confirmed, so it can't be edited.
-    @ViewBuilder
-    private func lockedEmail(_ account: Account) -> some View {
-        row("Email", account.email ?? "–")
-        Label("Signed in with \(account.signInMethod.title), so your email comes from there and can't be changed.",
-              systemImage: "lock.fill")
-            .font(.footnote)
-            .foregroundStyle(Theme.muted)
-            .frame(maxWidth: .infinity, alignment: .leading)
     }
 
     private func row(_ label: String, _ value: String) -> some View {

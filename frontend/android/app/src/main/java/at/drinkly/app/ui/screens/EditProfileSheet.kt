@@ -200,7 +200,7 @@ private fun ProfileForm(account: Account, onSave: suspend (String?, String?) -> 
         if (account.canChangeEmail) {
             InputField(email, { email = it }, "Email", Icons.Rounded.Email, keyboardType = KeyboardType.Email, imeAction = ImeAction.Done)
         } else {
-            LockedEmail(account)
+            ReadOnlyRow("Email", account.email ?: "–")
         }
         Status(state, saved = "Saved")
         Button(
@@ -212,22 +212,6 @@ private fun ProfileForm(account: Account, onSave: suspend (String?, String?) -> 
             modifier = Modifier.fillMaxWidth(),
         ) {
             ProgressLabel("Save changes", busy = state == FormState.Saving)
-        }
-    }
-}
-
-/** After Google, Discord or Facebook the email is the one the provider confirmed, so it can't be edited. */
-@Composable
-private fun LockedEmail(account: Account) {
-    Column(verticalArrangement = Arrangement.spacedBy(4.dp)) {
-        ReadOnlyRow("Email", account.email ?: "–")
-        Row(verticalAlignment = Alignment.Top) {
-            Icon(Icons.Rounded.Lock, contentDescription = null, tint = DrinklyColors.Muted, modifier = Modifier.size(16.dp))
-            Spacer(Modifier.width(6.dp))
-            Text(
-                "Signed in with ${account.signInMethod.title}, so your email comes from there and can't be changed.",
-                fontSize = 13.sp, color = DrinklyColors.Muted,
-            )
         }
     }
 }
