@@ -1,5 +1,6 @@
 package at.drinkly.app.data
 
+import at.drinkly.app.BuildConfig
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.delay
 import kotlinx.coroutines.flow.Flow
@@ -76,13 +77,13 @@ class DrinklyApi(private val baseUrl: () -> String, private val token: () -> Str
         Unit
     }
 
-    // Drinks
     /** For good, with all drinks and bottle names. */
     suspend fun deleteAccount() = withContext(Dispatchers.IO) {
         request("DELETE", "/me")
         Unit
     }
 
+    // Drinks
 
     suspend fun drinks(): List<DrinkEntry> = withContext(Dispatchers.IO) {
         val array = JSONArray(request("GET", "/drinks"))
@@ -176,6 +177,8 @@ class DrinklyApi(private val baseUrl: () -> String, private val token: () -> Str
             conn.requestMethod = method
         }
         token()?.let { conn.setRequestProperty("Authorization", "Bearer $it") }
+        // The server only answers the app
+        if (BuildConfig.APP_KEY.isNotEmpty()) conn.setRequestProperty("X-App-Key", BuildConfig.APP_KEY)
         conn.connectTimeout = 5000
         conn.readTimeout = 10000
         return conn

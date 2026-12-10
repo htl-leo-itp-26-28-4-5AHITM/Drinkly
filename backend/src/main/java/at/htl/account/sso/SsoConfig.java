@@ -11,6 +11,9 @@ public interface SsoConfig {
     /** The backend's address as the providers reach it, used for the callback URLs. */
     String publicUrl();
 
+    /** Set on the server: only requests carrying it in X-App-Key get through, see {@link at.htl.AppKeyFilter}. */
+    Optional<String> appKey();
+
     Sso sso();
 
     interface Sso {

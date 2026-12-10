@@ -167,8 +167,20 @@ struct DrinklyAPI {
         if let token {
             req.setValue("Bearer \(token)", forHTTPHeaderField: "Authorization")
         }
+        // The server only answers the app
+        if let appKey = Self.appKey {
+            req.setValue(appKey, forHTTPHeaderField: "X-App-Key")
+        }
         return req
     }
+
+    /// From Drinkly/AppKey.plist (not in git, key "AppKey"); without it nothing is sent, as for a local backend.
+    private static let appKey: String? = {
+        guard let url = Bundle.main.url(forResource: "AppKey", withExtension: "plist"),
+              let values = NSDictionary(contentsOf: url),
+              let key = values["AppKey"] as? String, !key.isEmpty else { return nil }
+        return key
+    }()
 
     private func json(_ method: String, _ path: String, _ body: some Encodable) throws -> URLRequest {
         var req = try request(method, path)

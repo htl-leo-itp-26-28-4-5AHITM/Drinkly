@@ -1,3 +1,5 @@
+import java.util.Properties
+
 plugins {
     id("com.android.application")
     id("org.jetbrains.kotlin.plugin.compose")
@@ -13,6 +15,12 @@ android {
         targetSdk = 36
         versionCode = 1
         versionName = "1.0"
+        // Sent as X-App-Key so the server lets the app through; set drinkly.appKey in local.properties (not in git)
+        val localProperties = Properties().apply {
+            rootProject.file("local.properties").takeIf { it.exists() }?.inputStream()?.use { load(it) }
+        }
+        val appKey = localProperties.getProperty("drinkly.appKey", "")
+        buildConfigField("String", "APP_KEY", "\"$appKey\"")
     }
 
     buildTypes {
@@ -29,6 +37,7 @@ android {
 
     buildFeatures {
         compose = true
+        buildConfig = true
     }
 }
 
