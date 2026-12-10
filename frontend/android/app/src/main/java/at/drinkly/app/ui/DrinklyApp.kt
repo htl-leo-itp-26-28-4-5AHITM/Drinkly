@@ -288,6 +288,7 @@ private fun MainTabs(
                     onSaveProfile = vm::updateProfile,
                     onChangePassword = vm::changePassword,
                     onLogout = vm::logout,
+                    onDeleteAccount = vm::deleteAccount,
                     showBottle = showBottle,
                     onBottleShown = { showBottle = false },
                 )

@@ -7,7 +7,7 @@ struct DrinkEntry: Identifiable, Hashable {
     let milliliters: Int
 }
 
-/// How the current session signed in. Name and email can only be changed after signing in with email.
+/// How the current session signed in. The email can only be changed after signing in with email.
 enum SignInMethod: String, Codable, CaseIterable {
     case email = "EMAIL", google = "GOOGLE", discord = "DISCORD", facebook = "FACEBOOK"
 
@@ -29,7 +29,8 @@ struct Account: Codable, Equatable {
     var signInMethod: SignInMethod
     var hasPassword: Bool
 
-    var canEditProfile: Bool { signInMethod == .email }
+    /// After Google, Discord or Facebook, the email is the one the provider confirmed.
+    var canChangeEmail: Bool { signInMethod == .email }
 
     /// Up to two letters for the avatar.
     var initials: String {

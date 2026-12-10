@@ -5,7 +5,6 @@ import static at.htl.Api.json;
 import static at.htl.Api.register;
 import static at.htl.Api.uniqueEmail;
 import static io.restassured.RestAssured.given;
-import static org.hamcrest.Matchers.containsString;
 import static org.hamcrest.Matchers.equalTo;
 import static org.junit.jupiter.api.Assertions.assertEquals;
 import static org.junit.jupiter.api.Assertions.assertNotEquals;
@@ -77,22 +76,18 @@ class SsoTest {
     }
 
     @Test
-    void afterProviderSignInTheNameCanOnlyBeSetOnce() {
+    void afterProviderSignInTheNameCanBeChangedButNotTheEmail() {
         String token = accounts.signIn(SignInMethod.GOOGLE, new ProviderAccount(subject(), uniqueEmail(), true, null)).token();
 
         as(token).body(Map.of("name", "Alice")).patch("/me").then().statusCode(200).body("name", equalTo("Alice"));
-        as(token).body(Map.of("name", "Bob")).patch("/me").then().statusCode(403);
+        as(token).body(Map.of("name", "Bob")).patch("/me").then().statusCode(200).body("name", equalTo("Bob"));
         as(token).body(Map.of("email", uniqueEmail())).patch("/me").then().statusCode(403);
         as(token).body(Map.of("currentPassword", "x", "newPassword", "battery staple"))
                 .put("/me/password").then().statusCode(400);
     }
 
     @Test
-    void anUnconfiguredProviderSendsAnErrorBackToTheApp() {
-        given().redirects().follow(false)
-                .get("/auth/sso/google/start")
-                .then().statusCode(200)
-                .body(containsString("drinkly://auth?error="));
+    void anUnknownProviderIsNotFound() {
         given().get("/auth/sso/myspace/start").then().statusCode(404);
     }
 

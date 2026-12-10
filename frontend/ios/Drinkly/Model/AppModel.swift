@@ -351,6 +351,13 @@ final class AppModel: ObservableObject {
     func showBanner(_ kind: Banner.Kind, _ message: String) {
         bannerTask?.cancel()
         banner = Banner(kind: kind, message: message)
+    /// Deletes the account on the server, then forgets it here like a logout.
+    func deleteAccount() async throws {
+        try await api.deleteAccount()
+        signedOut()
+        showBanner(.success, "Your account was deleted.")
+    }
+
         AccessibilityNotification.Announcement(message).post()
         bannerTask = Task {
             try? await Task.sleep(for: .seconds(kind == .success ? 3 : 4.5))

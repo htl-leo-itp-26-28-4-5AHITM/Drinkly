@@ -309,7 +309,7 @@ class DrinklyViewModel(app: Application) : AndroidViewModel(app) {
         _suggestedName.value = null
     }
 
-    /** Leaves out what is null; only possible after signing in with email. */
+    /** Leaves out what is null; the email can only be changed after signing in with email. */
     suspend fun updateProfile(name: String?, email: String?) {
         session.update(api.updateProfile(name = name, email = email))
     }
@@ -324,6 +324,13 @@ class DrinklyViewModel(app: Application) : AndroidViewModel(app) {
         }
         signedOut()
         showBanner(true, "You're logged out.")
+    }
+
+    /** Deletes the account on the server, then forgets it here like a logout. */
+    suspend fun deleteAccount() {
+        api.deleteAccount()
+        signedOut()
+        showBanner(true, "Your account was deleted.")
     }
 
     private fun signedIn(response: DrinklyApi.AuthResponse) {

@@ -77,6 +77,12 @@ class DrinklyApi(private val baseUrl: () -> String, private val token: () -> Str
     }
 
     // Drinks
+    /** For good, with all drinks and bottle names. */
+    suspend fun deleteAccount() = withContext(Dispatchers.IO) {
+        request("DELETE", "/me")
+        Unit
+    }
+
 
     suspend fun drinks(): List<DrinkEntry> = withContext(Dispatchers.IO) {
         val array = JSONArray(request("GET", "/drinks"))

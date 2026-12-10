@@ -120,4 +120,29 @@ class AuthTest {
         json().body(Map.of("email", email, "password", "battery staple"))
                 .post("/auth/login").then().statusCode(200);
     }
+
+    @Test
+    void deletingTheAccountRemovesItsDataAndSignsOutEverywhere() {
+        String email = uniqueEmail();
+        String token = register(email, "correct horse");
+        String otherDevice = json().body(Map.of("email", email, "password", "correct horse"))
+                .post("/auth/login").then().extract().path("token");
+        as(token).body(Map.of("amountMl", 250)).post("/drinks").then().statusCode(201);
+        as(token).body(Map.of("name", "Kitchen")).put("/bottles/Drinkly Bottle 1A2B").then().statusCode(200);
+
+        as(token).delete("/me").then().statusCode(204);
+
+        as(token).get("/me").then().statusCode(401);
+        as(otherDevice).get("/me").then().statusCode(401);
+        json().body(Map.of("email", email, "password", "correct horse"))
+                .post("/auth/login").then().statusCode(401);
+        // The email is free again
+        json().body(Map.of("email", email, "password", "correct horse"))
+                .post("/auth/register").then().statusCode(201);
+    }
+
+    @Test
+    void deletingNeedsASignIn() {
+        json().delete("/me").then().statusCode(401);
+    }
 }

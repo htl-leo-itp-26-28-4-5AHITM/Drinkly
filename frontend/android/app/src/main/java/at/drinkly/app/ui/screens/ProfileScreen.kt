@@ -84,6 +84,7 @@ fun ProfileScreen(
     onRingBottle: (() -> Unit)?,
     onSaveProfile: suspend (name: String?, email: String?) -> Unit,
     onChangePassword: suspend (current: String, new: String) -> Unit,
+    onDeleteAccount: suspend () -> Unit,
     onLogout: () -> Unit,
     /** Set when Today's bottle pill opened Profile: scroll to the bottle, then call [onBottleShown]. */
     showBottle: Boolean = false,
@@ -197,7 +198,13 @@ fun ProfileScreen(
 
     val account = d.account
     if (showEditProfile && account != null) {
-        EditProfileSheet(account, onDismiss = { showEditProfile = false }, onSaveProfile = onSaveProfile, onChangePassword = onChangePassword)
+        EditProfileSheet(
+            account,
+            onDismiss = { showEditProfile = false },
+            onSaveProfile = onSaveProfile,
+            onChangePassword = onChangePassword,
+            onDeleteAccount = onDeleteAccount,
+        )
     }
 }
 

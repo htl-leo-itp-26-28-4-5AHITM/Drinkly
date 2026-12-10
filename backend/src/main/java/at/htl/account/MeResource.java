@@ -7,6 +7,7 @@ import at.htl.account.AccountDtos.UserView;
 import jakarta.inject.Inject;
 import jakarta.transaction.Transactional;
 import jakarta.ws.rs.Consumes;
+import jakarta.ws.rs.DELETE;
 import jakarta.ws.rs.GET;
 import jakarta.ws.rs.PATCH;
 import jakarta.ws.rs.PUT;
@@ -34,25 +35,21 @@ public class MeResource {
     }
 
     /**
-     * Name and email can only be changed after signing in with email. The one exception is the
-     * name right after signing up with a provider, which onboarding sets once.
+     * The name can always be changed. The email only after signing in with email: after Google, Discord
+     * or Facebook, it is the one the provider confirmed.
      */
     @PATCH
     @Transactional
     public UserView update(ProfileChange change) {
         User user = currentUser.load();
-        boolean viaEmail = currentUser.signInMethod() == SignInMethod.EMAIL;
         if (change == null) {
             return UserView.of(user, currentUser.signInMethod());
         }
         if (change.name() != null) {
-            if (!viaEmail && user.displayName != null) {
-                throw Failure.of(Response.Status.FORBIDDEN, "Sign in with your email to change your name.");
-            }
             user.displayName = Accounts.validName(change.name());
         }
         if (change.email() != null) {
-            if (!viaEmail) {
+            if (currentUser.signInMethod() != SignInMethod.EMAIL) {
                 throw Failure.of(Response.Status.FORBIDDEN, "Sign in with your email to change it.");
             }
             String email = Accounts.normalizeEmail(change.email());
@@ -79,6 +76,17 @@ public class MeResource {
         }
         user.passwordHash = Passwords.hash(Accounts.validPassword(change.newPassword()));
         sessions.endAllExcept(user.id, currentUser.sessionId());
+        return Response.noContent().build();
+    }
+
+    /**
+     * Deletes the account for good: drinks, bottle names, linked provider accounts and the sessions on
+     * every device go with it (the foreign keys cascade).
+     */
+    @DELETE
+    @Transactional
+    public Response delete() {
+        User.delete("id", currentUser.load().id);
         return Response.noContent().build();
     }
 }

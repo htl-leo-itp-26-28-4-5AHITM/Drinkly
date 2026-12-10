@@ -10,7 +10,7 @@ data class DrinkEntry(
     val milliliters: Int,
 )
 
-/** How the current session signed in. Name and email can only be changed after signing in with email. */
+/** How the current session signed in. The email can only be changed after signing in with email. */
 enum class SignInMethod(val title: String) { EMAIL("Email"), GOOGLE("Google"), DISCORD("Discord"), FACEBOOK("Facebook") }
 
 /** The signed-in user. [name] is null until onboarding asked for it. */
@@ -21,7 +21,8 @@ data class Account(
     val signInMethod: SignInMethod,
     val hasPassword: Boolean,
 ) {
-    val canEditProfile: Boolean get() = signInMethod == SignInMethod.EMAIL
+    /** After Google, Discord or Facebook, the email is the one the provider confirmed. */
+    val canChangeEmail: Boolean get() = signInMethod == SignInMethod.EMAIL
 
     /** Up to two letters for the avatar. */
     val initials: String

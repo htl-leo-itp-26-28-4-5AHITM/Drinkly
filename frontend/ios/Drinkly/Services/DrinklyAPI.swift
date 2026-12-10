@@ -87,6 +87,11 @@ struct DrinklyAPI {
         _ = try await send(json("PUT", "/me/password", PasswordChange(currentPassword: current, newPassword: new)))
     }
 
+    /// For good, with all drinks and bottle names.
+    func deleteAccount() async throws {
+        _ = try await send(request("DELETE", "/me"))
+    }
+
     // MARK: Drinks
 
     func drinks() async throws -> [DrinkEntry] {

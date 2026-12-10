@@ -1,7 +1,7 @@
 import SwiftUI
 
-/// Opened from Profile: change name, email and password. Name and email only after signing in with email;
-/// the password needs the current one.
+/// Opened from Profile: change name, email and password, or delete the account. The email only after
+/// signing in with email; the password needs the current one.
 struct EditProfileView: View {
     private enum FormState: Equatable {
         case idle, saving, saved
@@ -16,6 +16,10 @@ struct EditProfileView: View {
     @State private var newPassword = ""
     @State private var profileState = FormState.idle
     @State private var passwordState = FormState.idle
+    @State private var deleteState = FormState.idle
+    @State private var explainDelete = false
+    @State private var confirmDelete = false
+    @State private var showPassword = false
 
     var body: some View {
         NavigationStack {
@@ -23,17 +27,21 @@ struct EditProfileView: View {
                 if let account = model.account {
                     VStack(spacing: 14) {
                         Card(title: "Profile") {
-                            if account.canEditProfile {
-                                profileForm(account)
-                            } else {
-                                readOnlyProfile(account)
-                            }
+                            profileForm(account)
                         }
                         if account.hasPassword {
-                            Card(title: "Password") {
-                                passwordForm
+                            if showPassword {
+                                Card(title: "Password") {
+                                    passwordForm
+                                }
+                            } else {
+                                Button("Change password") { showPassword = true }
+                                    .fontWeight(.semibold)
+                                    .foregroundStyle(Theme.blue)
+                                    .padding(.vertical, 8)
                             }
                         }
+                        deleteLink(account)
                     }
                     .padding(.horizontal, 20)
                     .padding(.vertical, 16)
@@ -55,6 +63,8 @@ struct EditProfileView: View {
         }
         .animation(.default, value: profileState)
         .animation(.default, value: passwordState)
+        .animation(.default, value: deleteState)
+        .animation(.default, value: showPassword)
     }
 
     // MARK: Profile
@@ -62,15 +72,20 @@ struct EditProfileView: View {
     private func profileChanged(_ account: Account) -> Bool {
         let name = name.trimmingCharacters(in: .whitespaces)
         let email = email.trimmingCharacters(in: .whitespaces)
-        return (!name.isEmpty && name != account.name) || (!email.isEmpty && email != account.email)
+        return (!name.isEmpty && name != account.name)
+            || (account.canChangeEmail && !email.isEmpty && email != account.email)
     }
 
     @ViewBuilder
     private func profileForm(_ account: Account) -> some View {
         InputField(placeholder: "Name", text: $name, icon: "person.fill",
                    contentType: .givenName, capitalization: .words)
-        InputField(placeholder: "Email", text: $email, icon: "envelope.fill",
-                   contentType: .emailAddress, keyboard: .emailAddress)
+        if account.canChangeEmail {
+            InputField(placeholder: "Email", text: $email, icon: "envelope.fill",
+                       contentType: .emailAddress, keyboard: .emailAddress)
+        } else {
+            lockedEmail(account)
+        }
         status(profileState, saved: "Saved")
         Button {
             saveProfile(account)
@@ -81,14 +96,15 @@ struct EditProfileView: View {
         .disabled(!profileChanged(account) || profileState == .saving)
     }
 
+    /// After Google, Discord or Facebook the email is the one the provider confirmed, so it can't be edited.
     @ViewBuilder
-    private func readOnlyProfile(_ account: Account) -> some View {
-        row("Name", account.name ?? "–")
+    private func lockedEmail(_ account: Account) -> some View {
         row("Email", account.email ?? "–")
-        Label("Signed in with \(account.signInMethod.title). Sign in with email to change your name or email.",
+        Label("Signed in with \(account.signInMethod.title), so your email comes from there and can't be changed.",
               systemImage: "lock.fill")
             .font(.footnote)
             .foregroundStyle(Theme.muted)
+            .frame(maxWidth: .infinity, alignment: .leading)
     }
 
     private func row(_ label: String, _ value: String) -> some View {
@@ -109,7 +125,7 @@ struct EditProfileView: View {
             do {
                 try await model.updateProfile(
                     name: name.isEmpty || name == account.name ? nil : name,
-                    email: email.isEmpty || email == account.email ? nil : email
+                    email: !account.canChangeEmail || email.isEmpty || email == account.email ? nil : email
                 )
                 profileState = .saved
             } catch {
@@ -144,6 +160,64 @@ struct EditProfileView: View {
                 passwordState = .saved
             } catch {
                 passwordState = .failed(error.localizedDescription)
+            }
+        }
+    }
+
+    // MARK: Delete account
+
+    /// A red link that asks twice: first what deleting means, then whether they are really sure.
+    /// The harmless choice is the cancel button, which iOS puts on the left.
+    @ViewBuilder
+    private func deleteLink(_ account: Account) -> some View {
+        VStack(spacing: 8) {
+            Button {
+                explainDelete = true
+            } label: {
+                ZStack {
+                    Text("Delete account").opacity(deleteState == .saving ? 0 : 1)
+                    if deleteState == .saving { ProgressView().tint(Theme.red) }
+                }
+                .fontWeight(.semibold)
+                .foregroundStyle(Theme.red)
+                .padding(.vertical, 8)
+            }
+            .disabled(deleteState == .saving)
+            if case .failed(let message) = deleteState {
+                FormError(message: message)
+            }
+        }
+        .frame(maxWidth: .infinity)
+        .alert("Delete your account?", isPresented: $explainDelete) {
+            Button("Keep account", role: .cancel) {}
+            Button("Continue", role: .destructive) { confirmDelete = true }
+        } message: {
+            Text(deleteExplanation(account))
+        }
+        .alert("Are you really sure?", isPresented: $confirmDelete) {
+            Button("Cancel", role: .cancel) {}
+            Button("Delete", role: .destructive, action: deleteAccount)
+        } message: {
+            Text("\(account.email ?? account.name ?? "Your account") and all its data will be deleted right now. This can't be undone.")
+        }
+    }
+
+    private func deleteExplanation(_ account: Account) -> String {
+        let signIn = account.signInMethod == .email ? ""
+            : " The link to your \(account.signInMethod.title) account is removed as well."
+        return "Your account is deleted for good, not just deactivated: your profile, every drink you logged "
+            + "and the names of your bottles.\(signIn) You're signed out on all your devices, and none "
+            + "of it can be restored afterwards."
+    }
+
+    private func deleteAccount() {
+        deleteState = .saving
+        Task {
+            do {
+                try await model.deleteAccount()
+                dismiss()
+            } catch {
+                deleteState = .failed(error.localizedDescription)
             }
         }
     }
