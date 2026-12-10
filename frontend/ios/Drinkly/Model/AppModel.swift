@@ -378,12 +378,7 @@ final class AppModel: ObservableObject {
 
     /// Says what went wrong in words people understand.
     func showFailure(_ error: Error) {
-        let message = switch error {
-        case let error as DrinklyAPI.ServerError: error.message
-        case is URLError: "Can't reach the server. Check its address under Developer Settings."
-        default: error.localizedDescription
-        }
-        showBanner(.failure, message)
+        showBanner(.failure, error.userMessage)
     }
 
     func dismissBanner() {
@@ -502,7 +497,7 @@ final class AppModel: ObservableObject {
             signedOut(message: "Please sign in again.")
             return
         } catch {
-            errorMessage = "Can't reach the backend at \(settings.backendUrl)"
+            errorMessage = "Can't reach the server at \(settings.backendUrl)"
         }
         rescheduleReminders()
     }

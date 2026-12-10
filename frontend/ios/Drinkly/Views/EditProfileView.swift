@@ -118,7 +118,7 @@ struct EditProfileView: View {
                 )
                 profileState = .saved
             } catch {
-                profileState = .failed(error.localizedDescription)
+                profileState = .failed(error.userMessage)
             }
         }
     }
@@ -148,7 +148,7 @@ struct EditProfileView: View {
                 newPassword = ""
                 passwordState = .saved
             } catch {
-                passwordState = .failed(error.localizedDescription)
+                passwordState = .failed(error.userMessage)
             }
         }
     }
@@ -206,7 +206,7 @@ struct EditProfileView: View {
                 try await model.deleteAccount()
                 dismiss()
             } catch {
-                deleteState = .failed(error.localizedDescription)
+                deleteState = .failed(error.userMessage)
             }
         }
     }

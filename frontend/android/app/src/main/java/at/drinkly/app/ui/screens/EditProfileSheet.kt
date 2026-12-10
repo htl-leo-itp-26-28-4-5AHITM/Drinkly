@@ -46,7 +46,7 @@ import androidx.compose.ui.text.input.KeyboardType
 import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
 import at.drinkly.app.data.Account
-import at.drinkly.app.data.DrinklyApi
+import at.drinkly.app.data.userMessage
 import at.drinkly.app.data.SignInMethod
 import at.drinkly.app.ui.components.FormError
 import at.drinkly.app.ui.components.InputField
@@ -262,10 +262,8 @@ private suspend fun attempt(action: suspend () -> Unit): FormState = try {
     FormState.Saved
 } catch (e: CancellationException) {
     throw e
-} catch (e: DrinklyApi.ApiException) {
-    FormState.Failed(e.message ?: "That didn't work.")
 } catch (e: Exception) {
-    FormState.Failed("Can't reach the server. Please try again.")
+    FormState.Failed(e.userMessage())
 }
 
 @Composable

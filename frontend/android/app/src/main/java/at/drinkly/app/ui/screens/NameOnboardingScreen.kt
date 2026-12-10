@@ -57,7 +57,7 @@ import androidx.compose.ui.text.style.TextAlign
 import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
-import at.drinkly.app.data.DrinklyApi
+import at.drinkly.app.data.userMessage
 import at.drinkly.app.data.HydrationStatus
 import at.drinkly.app.ui.components.FormError
 import at.drinkly.app.ui.components.HydrationScene
@@ -110,10 +110,8 @@ fun NameOnboardingScreen(suggestedName: String?, onSave: suspend (String) -> Uni
                 onSave(trimmed)
             } catch (e: CancellationException) {
                 throw e
-            } catch (e: DrinklyApi.ApiException) {
-                error = e.message
             } catch (e: Exception) {
-                error = "Can't reach the server. Please try again."
+                error = e.userMessage()
             } finally {
                 busy = false
             }

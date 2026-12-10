@@ -12,6 +12,18 @@ struct DrinklyAPI {
         var errorDescription: String? { message }
         /// The session ended or was never valid, so the app has to sign in again.
         var isUnauthorized: Bool { status == 401 }
+
+        /// For an answer without a message of its own: what went wrong, without status codes.
+        static func plainMessage(status: Int) -> String {
+            switch status {
+            case 401: "Please sign in again."
+            case 403: "You can't do that with this account."
+            case 408, 504: "The server took too long to answer. Please try again."
+            case 429: "Too many tries. Please wait a moment."
+            case 500...599: "Drinkly is having trouble right now. Please try again later."
+            default: "Something went wrong. Please try again."
+            }
+        }
     }
 
     /// What the backend answers to signing in or registering.
@@ -120,7 +132,7 @@ struct DrinklyAPI {
         let (bytes, response) = try await URLSession.shared.bytes(for: req)
         guard let http = response as? HTTPURLResponse, http.statusCode == 200 else {
             let status = (response as? HTTPURLResponse)?.statusCode ?? 0
-            throw ServerError(message: "Event stream unavailable", status: status)
+            throw ServerError(message: ServerError.plainMessage(status: status), status: status)
         }
         for try await line in bytes.lines where line.hasPrefix("data:") {
             await onEvent(line.dropFirst(5).trimmingCharacters(in: .whitespaces))
@@ -160,7 +172,7 @@ struct DrinklyAPI {
     private func request(_ method: String, _ path: String) throws -> URLRequest {
         let base = baseUrl.hasSuffix("/") ? String(baseUrl.dropLast()) : baseUrl
         guard let url = URL(string: base + path) else {
-            throw ServerError(message: "Invalid server address")
+            throw ServerError(message: "The server address isn't valid. Check it under Developer Settings.")
         }
         var req = URLRequest(url: url, timeoutInterval: 10)
         req.httpMethod = method
@@ -194,8 +206,9 @@ struct DrinklyAPI {
         guard let http = response as? HTTPURLResponse else { return data }
         guard (200..<300).contains(http.statusCode) else {
             let text = String(data: data, encoding: .utf8) ?? ""
-            let looksLikeMessage = !text.isEmpty && !text.hasPrefix("<") && text.count < 300
-            throw ServerError(message: looksLikeMessage ? text : "Server answered \(http.statusCode)",
+            // The backend's own messages are plain sentences; HTML or JSON error pages are not for people
+            let looksLikeMessage = !text.isEmpty && !"<{[".contains(text.first!) && text.count < 300
+            throw ServerError(message: looksLikeMessage ? text : ServerError.plainMessage(status: http.statusCode),
                               status: http.statusCode)
         }
         return data
@@ -216,5 +229,21 @@ struct DrinklyAPI {
         let formatter = ISO8601DateFormatter()
         formatter.formatOptions = [.withInternetDateTime, .withFractionalSeconds]
         return formatter.string(from: date)
+    }
+}
+
+extension Error {
+    /// What to tell people about an error: the server's message, or in plain words why it didn't work.
+    var userMessage: String {
+        switch self {
+        case let error as DrinklyAPI.ServerError:
+            error.message
+        case let error as URLError where error.code == .timedOut:
+            "The server took too long to answer. Please try again."
+        case is URLError:
+            "Can't reach the server. Check your internet connection and try again."
+        default:
+            "Something went wrong. Please try again."
+        }
     }
 }

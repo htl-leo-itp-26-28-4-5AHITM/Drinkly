@@ -25,6 +25,7 @@ import at.drinkly.app.data.HydrationStatus
 import at.drinkly.app.data.SessionStore
 import at.drinkly.app.data.SettingsStore
 import at.drinkly.app.data.SignInMethod
+import at.drinkly.app.data.userMessage
 import at.drinkly.app.reminders.ReminderScheduler
 import at.drinkly.app.reminders.ReminderWorker
 import kotlinx.coroutines.CancellationException
@@ -227,7 +228,7 @@ class DrinklyViewModel(app: Application) : AndroidViewModel(app) {
             } catch (e: CancellationException) {
                 throw e
             } catch (e: Exception) {
-                _messages.tryEmit("Couldn't save the drink. ${e.message.orEmpty()}".trim())
+                _messages.tryEmit("Couldn't save the drink. ${e.userMessage()}")
             }
         }
     }
@@ -249,11 +250,7 @@ class DrinklyViewModel(app: Application) : AndroidViewModel(app) {
 
     /** Says what went wrong in words people understand. */
     fun showFailure(error: Throwable) {
-        showBanner(
-            false,
-            if (error is DrinklyApi.ApiException) error.message.orEmpty()
-            else "Can't reach the server. Check its address under Developer Settings.",
-        )
+        showBanner(false, error.userMessage())
     }
 
     fun dismissBanner() {
@@ -395,7 +392,7 @@ class DrinklyViewModel(app: Application) : AndroidViewModel(app) {
             } catch (e: CancellationException) {
                 throw e
             } catch (e: Exception) {
-                _messages.tryEmit("Couldn't undo the drink. ${e.message.orEmpty()}".trim())
+                _messages.tryEmit("Couldn't undo the drink. ${e.userMessage()}")
             }
         }
     }
@@ -496,9 +493,9 @@ class DrinklyViewModel(app: Application) : AndroidViewModel(app) {
             throw e
         } catch (e: DrinklyApi.ApiException) {
             if (e.unauthorized) signedOut("Please sign in again.")
-            else sync.update { it.copy(error = "Can't reach the backend at ${settings.backendUrl}") }
+            else sync.update { it.copy(error = "Can't reach the server at ${settings.backendUrl}") }
         } catch (e: Exception) {
-            sync.update { it.copy(error = "Can't reach the backend at ${settings.backendUrl}") }
+            sync.update { it.copy(error = "Can't reach the server at ${settings.backendUrl}") }
         } finally {
             sync.update { it.copy(loading = false) }
         }

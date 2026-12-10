@@ -398,9 +398,9 @@ private fun BottlePill(bottle: BottleState, onClick: () -> Unit) {
 private fun SyncButton(d: Dashboard, surface: WaterSurface, onRefresh: () -> Unit) {
     val live = d.sync.live && d.sync.error == null
     val (icon, description) = when {
-        live -> Icons.Rounded.CloudDone to "Live connection to the backend"
-        d.sync.error != null -> Icons.Rounded.CloudOff to "Backend offline, tap to retry"
-        else -> Icons.Rounded.CloudOff to "Not connected to the backend, tap to retry"
+        live -> Icons.Rounded.CloudDone to "Synced"
+        d.sync.error != null -> Icons.Rounded.CloudOff to "Offline, tap to retry"
+        else -> Icons.Rounded.CloudOff to "Not synced, tap to retry"
     }
     IconButton(onClick = onRefresh) {
         Icon(

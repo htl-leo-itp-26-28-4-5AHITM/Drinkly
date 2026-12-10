@@ -27,6 +27,18 @@ class DrinklyApi(private val baseUrl: () -> String, private val token: () -> Str
         val unauthorized: Boolean get() = status == 401
     }
 
+    companion object {
+        /** For an answer without a message of its own: what went wrong, without status codes. */
+        fun plainMessage(status: Int): String = when (status) {
+            401 -> "Please sign in again."
+            403 -> "You can't do that with this account."
+            408, 504 -> "The server took too long to answer. Please try again."
+            429 -> "Too many tries. Please wait a moment."
+            in 500..599 -> "Drinkly is having trouble right now. Please try again later."
+            else -> "Something went wrong. Please try again."
+        }
+    }
+
     /** What the backend answers to signing in or registering. */
     data class AuthResponse(val token: String, val account: Account, val suggestedName: String?)
 
@@ -158,8 +170,9 @@ class DrinklyApi(private val baseUrl: () -> String, private val token: () -> Str
             val code = conn.responseCode
             if (code !in 200..299) {
                 val message = conn.errorStream?.bufferedReader()?.readText().orEmpty()
-                val readable = message.isNotBlank() && !message.trimStart().startsWith("<") && message.length < 300
-                throw ApiException(if (readable) message else "Server answered $code", code)
+                // The backend's own messages are plain sentences; HTML or JSON error pages are not for people
+                val readable = message.isNotBlank() && message.trimStart().first() !in "<{[" && message.length < 300
+                throw ApiException(if (readable) message else plainMessage(code), code)
             }
             return if (code == 204) "" else conn.inputStream.bufferedReader().readText()
         } finally {
@@ -208,4 +221,12 @@ class DrinklyApi(private val baseUrl: () -> String, private val token: () -> Str
 
     // optString turns JSON null into "null"
     private fun JSONObject.stringOrNull(key: String): String? = if (isNull(key)) null else optString(key)
+}
+
+/** What to tell people about an error: the server's message, or in plain words why it didn't work. */
+fun Throwable.userMessage(): String = when (this) {
+    is DrinklyApi.ApiException -> message ?: DrinklyApi.plainMessage(status)
+    is java.net.SocketTimeoutException -> "The server took too long to answer. Please try again."
+    is IOException -> "Can't reach the server. Check your internet connection and try again."
+    else -> "Something went wrong. Please try again."
 }

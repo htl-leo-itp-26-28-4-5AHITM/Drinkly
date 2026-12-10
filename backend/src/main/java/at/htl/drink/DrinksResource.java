@@ -64,7 +64,7 @@ public class DrinksResource {
     @Transactional
     public Response add(NewDrink input) {
         if (input == null || input.amountMl() <= 0 || input.amountMl() > MAX_AMOUNT_ML) {
-            throw Failure.badRequest("amountMl must be between 1 and " + MAX_AMOUNT_ML + ".");
+            throw Failure.badRequest("A drink must be between 1 and " + MAX_AMOUNT_ML + " ml.");
         }
         Drink drink = new Drink();
         drink.user = User.getEntityManager().getReference(User.class, currentUser.userId());

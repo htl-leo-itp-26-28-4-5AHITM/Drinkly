@@ -197,10 +197,10 @@ private struct CloudButton: View {
     var body: some View {
         let live = model.isLive && model.errorMessage == nil
         let (symbol, description) = live
-            ? ("checkmark.icloud.fill", "Live connection to the backend")
+            ? ("checkmark.icloud.fill", "Synced")
             : model.errorMessage != nil
-                ? ("icloud.slash.fill", "Backend offline, tap to retry")
-                : ("icloud.slash.fill", "Not connected to the backend, tap to retry")
+                ? ("icloud.slash.fill", "Offline, tap to retry")
+                : ("icloud.slash.fill", "Not synced, tap to retry")
         Button { model.refresh() } label: {
             Image(systemName: symbol)
                 .font(.system(size: 18, weight: .semibold))
